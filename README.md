@@ -119,7 +119,7 @@ Gameplay video: _[To be added]_
 | Kong Sothearith | Environment & Level Designer | Transforming the existing river prototype into an immersive Cambodian environment  |
 | Kov Cheaching | Core Gameplay Developer | Player controls, boat physics, camera, paddling mechanics and technical integration |
 | Sakal Munyreach | AI & Race Systems Developer | AI opponents, spline navigation, race progression, ranking and race rules |
-| Sereywath Rathanak | Developer | Boat models, crew animation, game interfaces, audio and visual feedback |
+| Sereywath Rathanak | Assets, Animation & UI Developer | Boat models, crew animation, game interfaces, audio and visual feedback |
 
 ## Asset credits
 
