@@ -793,7 +793,7 @@ MonoBehaviour:
       Rotation:
         value:
           x: 0
-          y: -0.23527889
+          y: -0.23527895
           z: -0
           w: 0.971928
     - Position:

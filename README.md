@@ -114,12 +114,12 @@ Gameplay video: _[To be added]_
 
 ## Team members and contributions
 
-| Member | Role | Contributions |
+| Member | Role | Responsibilities |
 |---|---|---|
-| Kong Sothearith | Project Leader | _[To be added]_ |
-| Kov Cheaching | _[To be assigned]_ | _[To be added]_ |
-| Sakal Munyreach | _[To be assigned]_ | _[To be added]_ |
-| Sereywath Rathanak | _[To be assigned]_ | _[To be added]_ |
+| Kong Sothearith | Environment & Level Designer | Transforming the existing river prototype into an immersive Cambodian environment  |
+| Kov Cheaching | Core Gameplay Developer | Player controls, boat physics, camera, paddling mechanics and technical integration |
+| Sakal Munyreach | AI & Race Systems Developer | AI opponents, spline navigation, race progression, ranking and race rules |
+| Sereywath Rathanak | Developer | Boat models, crew animation, game interfaces, audio and visual feedback |
 
 ## Asset credits
 
