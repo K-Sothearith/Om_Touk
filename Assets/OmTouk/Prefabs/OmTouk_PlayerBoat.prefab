@@ -68,6 +68,9 @@ PrefabInstance:
     - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: bd05d8cf994cfc94988dba99475b2fea, type: 3}
       insertIndex: -1
       addedObject: {fileID: 9005533934652745732}
+    - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: bd05d8cf994cfc94988dba99475b2fea, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 6154321098765432101}
   m_SourcePrefab: {fileID: 100100000, guid: bd05d8cf994cfc94988dba99475b2fea, type: 3}
 --- !u!1 &1015665233518993377 stripped
 GameObject:
@@ -81,7 +84,7 @@ BoxCollider:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1015665233518993377}
-  m_Material: {fileID: 0}
+  m_Material: {fileID: 13400000, guid: 506983c1259c2604e964fd80f753f51d, type: 2}
   m_IncludeLayers:
     serializedVersion: 2
     m_Bits: 0
@@ -102,7 +105,7 @@ BoxCollider:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1015665233518993377}
-  m_Material: {fileID: 0}
+  m_Material: {fileID: 13400000, guid: 506983c1259c2604e964fd80f753f51d, type: 2}
   m_IncludeLayers:
     serializedVersion: 2
     m_Bits: 0
@@ -123,7 +126,7 @@ BoxCollider:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1015665233518993377}
-  m_Material: {fileID: 0}
+  m_Material: {fileID: 13400000, guid: 506983c1259c2604e964fd80f753f51d, type: 2}
   m_IncludeLayers:
     serializedVersion: 2
     m_Bits: 0
@@ -164,3 +167,80 @@ Rigidbody:
   m_Interpolate: 1
   m_Constraints: 84
   m_CollisionDetection: 1
+--- !u!114 &6154321098765432101
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1015665233518993377}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 84d11550c87c4b949a71d2f23ac18e2d, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  controlEnabled: 1
+  allowResetHotkey: 1
+  baseCruiseSpeed: 3.2
+  minBrakeSpeed: 1.2
+  maxSpeed: 10.5
+  accelerationRate: 10
+  decelerationRate: 3.5
+  brakeDeceleration: 7.5
+  boostDecayRate: 1.65
+  turnSpeedBleed: 0.75
+  adaptSpeedToHullScale: 1
+  turnRateDeg: 65
+  lowSpeedTurnFactor: 0.78
+  steerResponsiveness: 10
+  yawAcceleration: 12
+  yawReleaseDamping: 16
+  boatMass: 120
+  linearDamping: 1.2
+  angularDamping: 3.5
+  centerOfMass: {x: 0, y: -0.1, z: 0}
+  hullPhysicsMaterial: {fileID: 13400000, guid: 506983c1259c2604e964fd80f753f51d, type: 2}
+  useStartHeightAsWaterline: 1
+  waterLevelY: 0
+  lateralKeelGrip: 7.5
+  bobAmplitude: 0.015
+  bobFrequency: 2.2
+  maxBankAngleDeg: 5
+  maxBoostPitchDeg: 2.5
+  visualTiltSmooth: 7
+  beatInterval: 0.65
+  perfectTolerance: 0.1
+  goodTolerance: 0.22
+  perfectBoostImpulse: 3.8
+  goodBoostImpulse: 2.2
+  missBoostImpulse: 0.75
+  minPaddleCooldown: 0.22
+  maxStamina: 100
+  perfectStaminaCost: 10
+  goodStaminaCost: 8
+  missStaminaCost: 4
+  staminaRegenRate: 22
+  staminaRegenDelay: 0.85
+  exhaustionRecoveryThreshold: 20
+  minCollisionImpactSpeed: 0.8
+  collisionPenaltyCooldown: 0.45
+  rockSpeedFactor: 0.4
+  rockPenaltyDuration: 1.1
+  rockDeflectSpeed: 2.6
+  logSpeedFactor: 0.55
+  logPenaltyDuration: 0.85
+  logDeflectSpeed: 2
+  boatSpeedFactor: 0.72
+  boatPenaltyDuration: 0.55
+  boatDeflectSpeed: 1.6
+  bankSpeedFactor: 0.78
+  bankPenaltyDuration: 0.4
+  bankDeflectSpeed: 1.2
+  collisionStaminaPenalty: 8
+  maxCollisionYawDeg: 180
+  showDebugHud: 1
+  steerAction: {fileID: 0}
+  paddleAction: {fileID: 0}
+  brakeAction: {fileID: 0}
+  resetAction: {fileID: 0}
+  pauseAction: {fileID: 0}
