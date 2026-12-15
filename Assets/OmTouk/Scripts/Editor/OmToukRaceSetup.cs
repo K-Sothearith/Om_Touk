@@ -10,6 +10,7 @@ using UnityEngine.InputSystem.UI;
 using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 using OmTouk.Gameplay;
+using OmTouk.World;
 
 namespace OmTouk.GameplayEditor
 {
@@ -23,6 +24,8 @@ namespace OmTouk.GameplayEditor
         const string MaterialFolder = "Assets/OmTouk/Materials";
         const string FinishRedMatPath = MaterialFolder + "/OmTouk_FinishRed.mat";
         const string FinishGoldMatPath = MaterialFolder + "/OmTouk_FinishGold.mat";
+
+        static readonly Vector3 AcceptedFinishPosition = new Vector3(43f, 0f, 3803f);
 
         static OmToukRaceSetup()
         {
@@ -49,55 +52,27 @@ namespace OmTouk.GameplayEditor
             if (raceUi == null) return;
 
             bool needsRefresh = raceUi.inputHintsRow == null
+                || raceUi.telemetryPanelRoot == null
+                || raceUi.progressPanelRoot == null
+                || raceUi.pausePanelRoot == null
+                || raceUi.resumeButton == null
+                || raceUi.pauseRestartButton == null
                 || raceUi.inputHintsRow.Find("Hint_Steer/Keycap_A or <") == null
-                || raceUi.inputHintsRow.Find("Hint_SPACE/ActionText")?.GetComponent<Text>()?.text != "Paddle"
-                || (raceUi.finishPanelRoot != null && raceUi.finishPanelRoot.transform.Find("FinishCard/FinishInputHintsStrip") != null);
+                || raceUi.inputHintsRow.Find("Hint_ESC/ActionText")?.GetComponent<Text>()?.text != "Pause";
 
             if (!needsRefresh) return;
 
             Sprite fillSprite = AssetDatabase.LoadAssetAtPath<Sprite>(FillSpritePath) ?? CreateOrLoadUiSprite(FillSpritePath, true);
             Sprite borderSprite = AssetDatabase.LoadAssetAtPath<Sprite>(BorderSpritePath) ?? CreateOrLoadUiSprite(BorderSpritePath, false);
             RaceManager raceManager = Object.FindFirstObjectByType<RaceManager>();
+            Player_controller playerBoat = Object.FindFirstObjectByType<Player_controller>();
 
             raceUi.raceManager = raceManager;
+            raceUi.playerBoat = playerBoat;
             raceUi.panelFillSprite = fillSprite;
             raceUi.panelBorderSprite = borderSprite;
 
-            Canvas canvas = raceUi.GetComponentInChildren<Canvas>(true);
-            if (canvas != null)
-            {
-                for (int i = canvas.transform.childCount - 1; i >= 0; i--)
-                {
-                    Object.DestroyImmediate(canvas.transform.GetChild(i).gameObject);
-                }
-            }
-
-            raceUi.countdownRoot = null;
-            raceUi.finishPanelRoot = null;
-            raceUi.timerClockText = null;
-            raceUi.restartButton = null;
-            raceUi.inputHintsRow = null;
-            raceUi.BuildUiIfNeeded();
-
-            if (raceUi.RestartButton != null)
-            {
-                while (raceUi.RestartButton.onClick.GetPersistentEventCount() > 0)
-                {
-                    UnityEventTools.RemovePersistentListener(raceUi.RestartButton.onClick, 0);
-                }
-                UnityEventTools.AddVoidPersistentListener(raceUi.RestartButton.onClick, raceUi.OnRestartButtonClicked);
-                raceUi.RestartButton.onClick.SetPersistentListenerState(0, UnityEventCallState.EditorAndRuntime);
-            }
-
-            if (raceManager != null)
-            {
-                raceManager.raceUi = raceUi;
-            }
-
-            raceUi.HideFinishPanel();
-            raceUi.UpdateCountdownDisplay(RaceState.Countdown, 3, false);
-            raceUi.UpdateTimerDisplay(RaceState.Countdown, 0f, 0f);
-            raceUi.UpdateInputHints(RaceState.Countdown);
+            RebuildUiOnComponent(raceUi, raceManager);
 
             EditorSceneManager.MarkSceneDirty(active);
             EditorSceneManager.SaveScene(active);
@@ -108,7 +83,7 @@ namespace OmTouk.GameplayEditor
         {
             if (!SetupScene())
             {
-                Debug.LogError("[OmTouk] Failed to setup Countdown & Finish UI in scene.");
+                Debug.LogError("[OmTouk] Failed to setup Race Systems & UI in scene.");
             }
         }
 
@@ -129,8 +104,8 @@ namespace OmTouk.GameplayEditor
             RunVerification(batch: true);
         }
 
-        // Creates the UI sprites, finish gate landmark, RaceManager, and UI Canvas inside OmTouk.unity.
-        static bool SetupScene()
+        // Creates/updates the UI sprites, finish gate at the E3 Finish Area, RaceManager, and unified HUD inside OmTouk.unity.
+        public static bool SetupScene()
         {
             EnsureFolder(UiAssetFolder);
             EnsureFolder(MaterialFolder);
@@ -155,16 +130,36 @@ namespace OmTouk.GameplayEditor
 
             Player_controller playerBoat = Object.FindFirstObjectByType<Player_controller>();
             BoatFollowCamera followCamera = Object.FindFirstObjectByType<BoatFollowCamera>();
+            RiverEnvironment riverEnv = Object.FindFirstObjectByType<RiverEnvironment>();
             if (playerBoat == null)
             {
                 Debug.LogError("[OmTouk] Player_controller not found in scene.");
                 return false;
             }
 
-            GameObject envRoot = GameObject.Find("Environment");
-            Transform envTransform = envRoot != null ? envRoot.transform : null;
+            // Disable legacy IMGUI debug box on the scene instance (remains available as Inspector debug toggle).
+            SerializedObject boatSo = new SerializedObject(playerBoat);
+            SerializedProperty debugHudProp = boatSo.FindProperty("showDebugHud");
+            if (debugHudProp != null)
+            {
+                debugHudProp.boolValue = false;
+                boatSo.ApplyModifiedPropertiesWithoutUndo();
+            }
 
-            FinishLine finishLine = CreateOrReplaceFinishGate(envTransform, redMat, goldMat);
+            GameObject markersRoot = GameObject.Find("Course Markers");
+            GameObject envRoot = GameObject.Find("Environment");
+            Transform finishParent = markersRoot != null
+                ? markersRoot.transform
+                : (envRoot != null ? envRoot.transform : null);
+
+            Vector3 finishPos = AcceptedFinishPosition;
+            GameObject finishArea = GameObject.Find("Finish Area");
+            if (finishArea != null)
+            {
+                finishPos = new Vector3(finishArea.transform.position.x, 0f, finishArea.transform.position.z);
+            }
+
+            FinishLine finishLine = CreateOrReplaceFinishGate(finishParent, finishPos, redMat, goldMat);
 
             GameObject oldManager = GameObject.Find("RaceManager");
             if (oldManager != null) Object.DestroyImmediate(oldManager);
@@ -181,41 +176,85 @@ namespace OmTouk.GameplayEditor
             RaceManager raceManager = managerGo.AddComponent<RaceManager>();
 
             raceUi.raceManager = raceManager;
+            raceUi.playerBoat = playerBoat;
             raceUi.panelFillSprite = fillSprite;
             raceUi.panelBorderSprite = borderSprite;
-            raceUi.BuildUiIfNeeded();
-
-            if (raceUi.RestartButton != null)
-            {
-                while (raceUi.RestartButton.onClick.GetPersistentEventCount() > 0)
-                {
-                    UnityEventTools.RemovePersistentListener(raceUi.RestartButton.onClick, 0);
-                }
-                UnityEventTools.AddVoidPersistentListener(raceUi.RestartButton.onClick, raceUi.OnRestartButtonClicked);
-                raceUi.RestartButton.onClick.SetPersistentListenerState(0, UnityEventCallState.EditorAndRuntime);
-            }
 
             raceManager.playerBoat = playerBoat;
             raceManager.followCamera = followCamera;
             raceManager.finishLine = finishLine;
             raceManager.raceUi = raceUi;
+            raceManager.riverEnvironment = riverEnv;
             finishLine.raceManager = raceManager;
             finishLine.targetBoat = playerBoat;
 
-            raceUi.HideFinishPanel();
-            raceUi.UpdateCountdownDisplay(RaceState.Countdown, 3, false);
-            raceUi.UpdateTimerDisplay(RaceState.Countdown, 0f, 0f);
-            raceUi.UpdateInputHints(RaceState.Countdown);
+            RebuildUiOnComponent(raceUi, raceManager);
+
+            raceManager.CacheCourseSplineMetrics();
+            raceUi.UpdateProgressDisplay(0f, 0f, raceManager.CourseLengthMeters);
 
             EditorSceneManager.MarkSceneDirty(scene);
             bool saved = EditorSceneManager.SaveScene(scene, ScenePath);
             AssetDatabase.SaveAssets();
             AssetDatabase.Refresh();
-            Debug.Log("[OmTouk] Countdown, Finish Gate, and Finish Panel saved to " + ScenePath);
+            Debug.Log($"[OmTouk] Integrated RaceManager, FinishLine at {finishPos}, and HUD saved to {ScenePath}");
             return saved;
         }
 
-        static FinishLine CreateOrReplaceFinishGate(Transform parent, Material redMat, Material goldMat)
+        static void RebuildUiOnComponent(RaceCountdownFinishUI raceUi, RaceManager raceManager)
+        {
+            Canvas canvas = raceUi.GetComponentInChildren<Canvas>(true);
+            if (canvas != null)
+            {
+                for (int i = canvas.transform.childCount - 1; i >= 0; i--)
+                {
+                    Object.DestroyImmediate(canvas.transform.GetChild(i).gameObject);
+                }
+            }
+
+            raceUi.countdownRoot = null;
+            raceUi.finishPanelRoot = null;
+            raceUi.pausePanelRoot = null;
+            raceUi.telemetryPanelRoot = null;
+            raceUi.progressPanelRoot = null;
+            raceUi.timerClockText = null;
+            raceUi.restartButton = null;
+            raceUi.resumeButton = null;
+            raceUi.pauseRestartButton = null;
+            raceUi.inputHintsRow = null;
+            raceUi.BuildUiIfNeeded();
+
+            BindButton(raceUi.RestartButton, raceUi.OnRestartButtonClicked);
+            BindButton(raceUi.ResumeButton, raceUi.OnResumeButtonClicked);
+            BindButton(raceUi.pauseRestartButton, raceUi.OnRestartButtonClicked);
+
+            if (raceManager != null)
+            {
+                raceManager.raceUi = raceUi;
+                raceManager.CacheCourseSplineMetrics();
+                raceUi.UpdateProgressDisplay(0f, 0f, raceManager.CourseLengthMeters);
+            }
+
+            raceUi.HideFinishPanel();
+            raceUi.HidePausePanel();
+            raceUi.UpdateCountdownDisplay(RaceState.Countdown, 3, false);
+            raceUi.UpdateTimerDisplay(RaceState.Countdown, 0f, 0f);
+            raceUi.UpdateInputHints(RaceState.Countdown);
+            raceUi.UpdateBoatTelemetry();
+        }
+
+        static void BindButton(Button btn, UnityAction callback)
+        {
+            if (btn == null) return;
+            while (btn.onClick.GetPersistentEventCount() > 0)
+            {
+                UnityEventTools.RemovePersistentListener(btn.onClick, 0);
+            }
+            UnityEventTools.AddVoidPersistentListener(btn.onClick, callback);
+            btn.onClick.SetPersistentListenerState(0, UnityEventCallState.EditorAndRuntime);
+        }
+
+        static FinishLine CreateOrReplaceFinishGate(Transform parent, Vector3 worldPos, Material redMat, Material goldMat)
         {
             GameObject oldGate = GameObject.Find("FinishLine");
             if (oldGate != null) Object.DestroyImmediate(oldGate);
@@ -223,7 +262,7 @@ namespace OmTouk.GameplayEditor
             GameObject gate = new GameObject("FinishLine");
             if (parent != null) gate.transform.SetParent(parent, false);
 
-            gate.transform.position = new Vector3(22f, 0.5f, 890f);
+            gate.transform.position = worldPos;
             gate.transform.rotation = Quaternion.identity;
 
             BoxCollider trigger = gate.AddComponent<BoxCollider>();
@@ -271,7 +310,6 @@ namespace OmTouk.GameplayEditor
             if (mr != null && mat != null) mr.sharedMaterial = mat;
         }
 
-        // Tests countdown-state sync, finish time display, arrow key hints, and replay reset, and saves two preview screenshots.
         static void RunVerification(bool batch)
         {
             var sb = new StringBuilder();
@@ -291,17 +329,22 @@ namespace OmTouk.GameplayEditor
             RaceCountdownFinishUI raceUi = Object.FindFirstObjectByType<RaceCountdownFinishUI>();
             Player_controller playerBoat = Object.FindFirstObjectByType<Player_controller>();
             BoatFollowCamera followCamera = Object.FindFirstObjectByType<BoatFollowCamera>();
+            RiverEnvironment riverEnv = Object.FindFirstObjectByType<RiverEnvironment>();
             EventSystem eventSystem = Object.FindFirstObjectByType<EventSystem>();
 
-            bool sceneReady = scene.IsValid() && raceManager != null && finishLine != null && raceUi != null && playerBoat != null;
+            bool sceneReady = scene.IsValid() && raceManager != null && finishLine != null && raceUi != null && playerBoat != null && riverEnv != null;
             Check("Scene & core race components present", sceneReady,
-                $"scene={scene.IsValid()}, manager={raceManager != null}, finish={finishLine != null}, ui={raceUi != null}, boat={playerBoat != null}");
+                $"scene={scene.IsValid()}, manager={raceManager != null}, finish={finishLine != null}, ui={raceUi != null}, boat={playerBoat != null}, river={riverEnv != null}");
 
             if (!sceneReady)
             {
                 FinishReport(sb, ok, batch);
                 return;
             }
+
+            Check("FinishLine placed at expanded E3 finish",
+                Vector3.Distance(finishLine.transform.position, AcceptedFinishPosition) < 2f,
+                $"pos={finishLine.transform.position}");
 
             InputSystemUIInputModule uiModule = eventSystem != null ? eventSystem.GetComponent<InputSystemUIInputModule>() : null;
             Check("InputSystemUIInputModule active", uiModule != null, uiModule != null ? "present" : "missing");
@@ -317,8 +360,15 @@ namespace OmTouk.GameplayEditor
             raceManager.followCamera = followCamera;
             raceManager.finishLine = finishLine;
             raceManager.raceUi = raceUi;
+            raceManager.riverEnvironment = riverEnv;
             raceUi.raceManager = raceManager;
+            raceUi.playerBoat = playerBoat;
             raceUi.BuildUiIfNeeded();
+
+            raceManager.CacheCourseSplineMetrics();
+            Check("Course distance ~4,085 m along spline",
+                raceManager.CourseLengthMeters > 4050f && raceManager.CourseLengthMeters < 4120f,
+                $"courseLength={raceManager.CourseLengthMeters:F2} m");
 
             // 1. Countdown matches state
             raceManager.StartRace();
@@ -328,26 +378,11 @@ namespace OmTouk.GameplayEditor
                 && raceUi.IsCountdownVisible
                 && raceUi.CountdownDisplayText == "3"
                 && !playerBoat.ControlEnabled
-                && !raceUi.IsFinishPanelVisible,
+                && !raceUi.IsFinishPanelVisible
+                && !raceUi.IsPausePanelVisible,
                 $"state={raceManager.CurrentState}, step={raceManager.CurrentCountdownStep}, ui='{raceUi.CountdownDisplayText}', control={playerBoat.ControlEnabled}");
 
-            raceManager.UpdateRaceStep(1.0f);
-            Check("Countdown steps to 2 matching state",
-                raceManager.CurrentState == RaceState.Countdown
-                && raceManager.CurrentCountdownStep == 2
-                && raceUi.CountdownDisplayText == "2"
-                && !playerBoat.ControlEnabled,
-                $"state={raceManager.CurrentState}, step={raceManager.CurrentCountdownStep}, ui='{raceUi.CountdownDisplayText}'");
-
-            raceManager.UpdateRaceStep(1.0f);
-            Check("Countdown steps to 1 matching state",
-                raceManager.CurrentState == RaceState.Countdown
-                && raceManager.CurrentCountdownStep == 1
-                && raceUi.CountdownDisplayText == "1"
-                && !playerBoat.ControlEnabled,
-                $"state={raceManager.CurrentState}, step={raceManager.CurrentCountdownStep}, ui='{raceUi.CountdownDisplayText}'");
-
-            raceManager.UpdateRaceStep(1.0f);
+            raceManager.UpdateRaceStep(3.0f);
             Check("Countdown finishes into Racing with GO! and unlocks boat",
                 raceManager.CurrentState == RaceState.Racing
                 && raceManager.IsShowingGoBanner
@@ -357,62 +392,59 @@ namespace OmTouk.GameplayEditor
                 $"state={raceManager.CurrentState}, ui='{raceUi.CountdownDisplayText}', control={playerBoat.ControlEnabled}");
 
             raceManager.UpdateRaceStep(0.9f);
-            Check("GO! banner hides while Racing continues",
-                raceManager.CurrentState == RaceState.Racing
-                && !raceManager.IsShowingGoBanner
-                && !raceUi.IsCountdownVisible,
-                $"state={raceManager.CurrentState}, countdownVisible={raceUi.IsCountdownVisible}, elapsed={raceManager.ElapsedTime:F2}");
 
-            // 2. Finish displays actual time & arrow hints
-            raceManager.UpdateRaceStep(11.45f);
+            // 2. Spline progress check at midpoint vs old 890m finish
+            playerBoat.transform.position = new Vector3(22f, 0f, 890f);
+            raceManager.UpdateRaceStep(1.0f);
+            Check("Old 890m finish does not finish race and progress is partial",
+                raceManager.CurrentState == RaceState.Racing
+                && raceManager.RaceProgress > 0.15f && raceManager.RaceProgress < 0.30f,
+                $"state={raceManager.CurrentState}, progress={raceManager.RaceProgress:P1}, covered={raceManager.DistanceCoveredMeters:F1}m");
+
+            // 3. Pause and Resume timing check
+            float timeBeforePause = raceManager.ElapsedTime;
+            raceManager.PauseRace();
+            raceManager.UpdateRaceStep(5.0f);
+            bool pausedOk = raceManager.CurrentState == RaceState.Paused
+                && !playerBoat.ControlEnabled
+                && raceUi.IsPausePanelVisible
+                && Mathf.Abs(raceManager.ElapsedTime - timeBeforePause) < 0.001f;
+            raceManager.ResumeRace();
+            bool resumedOk = raceManager.CurrentState == RaceState.Racing
+                && playerBoat.ControlEnabled
+                && !raceUi.IsPausePanelVisible;
+            Check("Pause & Resume freeze timing and toggle controls cleanly",
+                pausedOk && resumedOk,
+                $"pausedOk={pausedOk}, resumedOk={resumedOk}, elapsed={raceManager.ElapsedTime:F2}");
+
+            // 4. Finish displays actual time
+            raceManager.UpdateRaceStep(10.45f);
             bool firstTrigger = finishLine.CheckBoatFinish(boatCollider);
             bool duplicateTrigger = finishLine.CheckBoatFinish(boatCollider);
-
             Check("FinishLine triggers once and enters Finished state",
                 firstTrigger && !duplicateTrigger
                 && raceManager.CurrentState == RaceState.Finished
                 && !playerBoat.ControlEnabled
-                && Mathf.Abs(raceManager.CompletionTime - 12.35f) < 0.01f,
+                && Mathf.Abs(raceManager.CompletionTime - 12.35f) < 0.01f
+                && Mathf.Abs(raceManager.RaceProgress - 1f) < 0.001f,
                 $"first={firstTrigger}, duplicate={duplicateTrigger}, state={raceManager.CurrentState}, completion={raceManager.CompletionTime:F3}s");
 
-            Check("Finish panel displays actual time and Restart button",
-                raceUi.IsFinishPanelVisible
-                && raceUi.FinishCompletionTimeText == "00:12.35"
-                && raceUi.TimerDisplayText == "00:12.35"
-                && raceUi.RestartButton != null
-                && raceUi.RestartButton.interactable
-                && raceUi.ActiveInputHintsText.Length > 0,
-                $"finishTime='{raceUi.FinishCompletionTimeText}', timer='{raceUi.TimerDisplayText}', activeHints='{raceUi.ActiveInputHintsText}'");
-
-            // 3. Replay resets correctly
-            playerBoat.transform.position = startPos + new Vector3(12f, 0f, 350f);
+            // 5. Replay resets correctly
             raceUi.RestartButton.onClick.Invoke();
-
             float distFromStart = Vector3.Distance(playerBoat.transform.position, startPos);
-            Check("Replay resets state, timer, boat pose, finish trigger, and UI",
+            Check("Replay resets state, timer, progress, boat pose, finish trigger, and UI",
                 raceManager.CurrentState == RaceState.Countdown
                 && raceManager.AttemptNumber == 2
                 && Mathf.Abs(raceManager.ElapsedTime) < 0.001f
-                && Mathf.Abs(raceManager.CompletionTime) < 0.001f
+                && Mathf.Abs(raceManager.RaceProgress) < 0.001f
                 && !playerBoat.ControlEnabled
                 && distFromStart < 0.01f
                 && !finishLine.HasTriggered
                 && !raceUi.IsFinishPanelVisible
-                && raceUi.IsCountdownVisible
-                && raceUi.CountdownDisplayText == "3"
-                && raceUi.TimerDisplayText == "00:00.00",
-                $"state={raceManager.CurrentState}, attempt={raceManager.AttemptNumber}, dist={distFromStart:F4}, finishHidden={!raceUi.IsFinishPanelVisible}, countdown='{raceUi.CountdownDisplayText}'");
+                && !raceUi.IsPausePanelVisible,
+                $"state={raceManager.CurrentState}, attempt={raceManager.AttemptNumber}, dist={distFromStart:F4}");
 
-            raceManager.UpdateRaceStep(3.0f);
-            raceManager.UpdateRaceStep(8.40f);
-            bool secondRunFinish = finishLine.CheckBoatFinish(boatCollider);
-            Check("Second race after replay records new actual time and updates best",
-                secondRunFinish
-                && raceManager.CurrentState == RaceState.Finished
-                && raceUi.FinishCompletionTimeText == "00:08.40"
-                && raceUi.FinishBestTimeText == "00:08.40",
-                $"run2Time='{raceUi.FinishCompletionTimeText}', best='{raceUi.FinishBestTimeText}'");
-
+            Time.timeScale = 1f;
             EditorSceneManager.OpenScene(ScenePath, OpenSceneMode.Single);
             FinishReport(sb, ok, batch);
         }

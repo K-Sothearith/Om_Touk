@@ -13,15 +13,19 @@ namespace OmTouk.Gameplay
         static readonly Color ScrimBg = new Color(0.03f, 0.05f, 0.08f, 0.72f);
         static readonly Color GoldColor = new Color(0.94f, 0.75f, 0.27f, 1f);
         static readonly Color GoGreenColor = new Color(0.29f, 0.85f, 0.54f, 1f);
+        static readonly Color CyanAccent = new Color(0.32f, 0.78f, 0.94f, 1f);
+        static readonly Color MissRedColor = new Color(0.92f, 0.36f, 0.32f, 1f);
         static readonly Color RedRibbonColor = new Color(0.75f, 0.22f, 0.20f, 1f);
         static readonly Color KeycapBg = new Color(0.19f, 0.25f, 0.32f, 1f);
         static readonly Color KeycapBorder = new Color(0.94f, 0.75f, 0.27f, 0.65f);
         static readonly Color ButtonBorder = new Color(0.55f, 0.39f, 0.10f, 1f);
+        static readonly Color BarTrackColor = new Color(0.05f, 0.08f, 0.12f, 0.95f);
         static readonly Color TextWhite = new Color(0.97f, 0.97f, 0.95f, 1f);
         static readonly Color TextGray = new Color(0.74f, 0.80f, 0.85f, 1f);
 
         [Header("Links & Sprites")]
         public RaceManager raceManager;
+        public Player_controller playerBoat;
         public Sprite panelFillSprite;
         public Sprite panelBorderSprite;
 
@@ -32,14 +36,33 @@ namespace OmTouk.Gameplay
         public Text countdownNumberText;
         public Text countdownHintText;
 
-        [Header("Timer Elements")]
+        [Header("Timer & Progress Elements")]
         public Text timerTitleText;
         public Text timerClockText;
         public Text timerBestText;
+        public GameObject progressPanelRoot;
+        public Text progressPercentText;
+        public Text progressDistanceText;
+        public Image progressFillImage;
+
+        [Header("Boat Telemetry & Rhythm Elements")]
+        public GameObject telemetryPanelRoot;
+        public Text speedValueText;
+        public Text speedMaxText;
+        public Image speedFillImage;
+        public RectTransform beatTrackRect;
+        public RectTransform beatMarkerRect;
+        public Text rhythmFeedbackText;
 
         [Header("Bottom Input Hints")]
         public GameObject inputHintsRoot;
         public Transform inputHintsRow;
+
+        [Header("Pause Panel Elements")]
+        public GameObject pausePanelRoot;
+        public RectTransform pauseCardRect;
+        public Button resumeButton;
+        public Button pauseRestartButton;
 
         [Header("Finish Panel Elements")]
         public GameObject finishPanelRoot;
@@ -61,24 +84,45 @@ namespace OmTouk.Gameplay
         int _lastAnimatedStep = -99;
         RaceState _lastHintState = (RaceState)(-1);
         float _popTimer;
+        float _gradeTimer;
+        PaddleGrade _recentGrade = PaddleGrade.None;
+        int _recentCombo;
         bool _isBuildingUi;
         string _activeHintSummary = string.Empty;
 
         public string CountdownDisplayText => countdownNumberText != null ? countdownNumberText.text : string.Empty;
         public string CountdownSubtitle => countdownHintText != null ? countdownHintText.text : string.Empty;
         public string TimerDisplayText => timerClockText != null ? timerClockText.text : string.Empty;
+        public string ProgressDisplayText => progressPercentText != null ? progressPercentText.text : string.Empty;
+        public string SpeedDisplayText => speedValueText != null ? speedValueText.text : string.Empty;
         public string FinishCompletionTimeText => finishTimeValueText != null ? finishTimeValueText.text : string.Empty;
         public string FinishBestTimeText => finishBestValueText != null ? finishBestValueText.text : string.Empty;
         public string ActiveInputHintsText => _activeHintSummary;
         public bool IsCountdownVisible => countdownRoot != null && countdownRoot.activeSelf;
+        public bool IsPausePanelVisible => pausePanelRoot != null && pausePanelRoot.activeSelf;
         public bool IsFinishPanelVisible => finishPanelRoot != null && finishPanelRoot.activeSelf;
         public Button RestartButton => restartButton;
+        public Button ResumeButton => resumeButton;
 
         void Awake()
         {
             if (raceManager == null) raceManager = FindFirstObjectByType<RaceManager>();
+            if (playerBoat == null) playerBoat = raceManager != null && raceManager.playerBoat != null
+                ? raceManager.playerBoat
+                : FindFirstObjectByType<Player_controller>();
+
             BuildUiIfNeeded();
-            HookRestartButton();
+            HookButtons();
+        }
+
+        void OnEnable()
+        {
+            SubscribeBoatEvents();
+        }
+
+        void OnDisable()
+        {
+            UnsubscribeBoatEvents();
         }
 
         void Update()
@@ -93,9 +137,15 @@ namespace OmTouk.Gameplay
             {
                 countdownBadgeRect.localScale = Vector3.one;
             }
+
+            if (_gradeTimer > 0f)
+            {
+                _gradeTimer = Mathf.Max(0f, _gradeTimer - Time.unscaledDeltaTime);
+            }
+
+            UpdateBoatTelemetry();
         }
 
-        // Updates the big center countdown text ("3", "2", "1", or "GO!") and small word below it ("GET READY", "PADDLES UP", "STEADY...", "PADDLE NOW!") so the UI matches the current RaceState.
         public void UpdateCountdownDisplay(RaceState state, int step, bool showGo)
         {
             BuildUiIfNeeded();
@@ -140,7 +190,6 @@ namespace OmTouk.Gameplay
             }
         }
 
-        // Updates the top-right clock box with the state word ("COUNTDOWN", "RACE TIME", "PAUSED", "FINAL TIME") and the formatted MM:SS.ff time.
         public void UpdateTimerDisplay(RaceState state, float seconds, float bestSeconds)
         {
             BuildUiIfNeeded();
@@ -168,7 +217,99 @@ namespace OmTouk.Gameplay
             }
         }
 
-        // Rebuilds the bottom keycap bar to show the controls for the current state, including [A or <] [D or >] steering, SPACE, and R.
+        public void UpdateProgressDisplay(float progress, float coveredMeters, float totalMeters)
+        {
+            BuildUiIfNeeded();
+
+            float clamped = Mathf.Clamp01(progress);
+            float safeTotal = Mathf.Max(1f, totalMeters);
+            float safeCovered = Mathf.Clamp(coveredMeters, 0f, safeTotal);
+
+            if (progressFillImage != null)
+            {
+                progressFillImage.fillAmount = clamped;
+            }
+
+            if (progressPercentText != null)
+            {
+                progressPercentText.text = $"{Mathf.RoundToInt(clamped * 100f)}%";
+            }
+
+            if (progressDistanceText != null)
+            {
+                progressDistanceText.text = $"{safeCovered:N0} / {safeTotal:N0} m";
+            }
+        }
+
+        public void UpdateBoatTelemetry()
+        {
+            if (playerBoat == null)
+            {
+                playerBoat = raceManager != null && raceManager.playerBoat != null
+                    ? raceManager.playerBoat
+                    : FindFirstObjectByType<Player_controller>();
+                SubscribeBoatEvents();
+            }
+
+            if (playerBoat == null) return;
+
+            BoatHudData hud = playerBoat.HudData;
+
+            if (speedValueText != null)
+            {
+                speedValueText.text = $"{Mathf.Max(0f, hud.ForwardSpeed):F1} m/s";
+            }
+
+            if (speedMaxText != null)
+            {
+                speedMaxText.text = $"MAX {hud.MaxSpeed:F1} m/s";
+            }
+
+            if (speedFillImage != null)
+            {
+                speedFillImage.fillAmount = Mathf.Clamp01(hud.NormalizedSpeed);
+            }
+
+            if (beatMarkerRect != null && beatTrackRect != null)
+            {
+                float halfW = beatTrackRect.rect.width * 0.5f;
+                if (halfW <= 1f) halfW = 112f;
+                // Map beat phase [0..1) so 0/1 (on-beat) aligns with the center target marker.
+                float centered = hud.BeatPhase <= 0.5f ? hud.BeatPhase : hud.BeatPhase - 1f;
+                float x = Mathf.Clamp(centered * 2f, -1f, 1f) * (halfW - 8f);
+                beatMarkerRect.anchoredPosition = new Vector2(x, 0f);
+            }
+
+            if (rhythmFeedbackText != null)
+            {
+                if (_gradeTimer > 0f && _recentGrade != PaddleGrade.None)
+                {
+                    if (_recentGrade == PaddleGrade.Perfect)
+                    {
+                        rhythmFeedbackText.text = $"PERFECT  x{_recentCombo}";
+                        rhythmFeedbackText.color = GoGreenColor;
+                    }
+                    else if (_recentGrade == PaddleGrade.Good)
+                    {
+                        rhythmFeedbackText.text = $"GOOD  x{_recentCombo}";
+                        rhythmFeedbackText.color = GoldColor;
+                    }
+                    else
+                    {
+                        rhythmFeedbackText.text = "MISS";
+                        rhythmFeedbackText.color = MissRedColor;
+                    }
+                }
+                else
+                {
+                    rhythmFeedbackText.text = hud.ControlEnabled
+                        ? "PRESS SPACE ON BEAT"
+                        : "WAIT FOR GO";
+                    rhythmFeedbackText.color = TextGray;
+                }
+            }
+        }
+
         public void UpdateInputHints(RaceState state)
         {
             BuildUiIfNeeded();
@@ -197,6 +338,7 @@ namespace OmTouk.Gameplay
             {
                 AddSteerHint(inputHintsRow, parts);
                 AddSingleHint(inputHintsRow, "SPACE", "Paddle", parts);
+                AddSingleHint(inputHintsRow, "ESC", "Pause", parts);
                 AddSingleHint(inputHintsRow, "R", "Restart", parts);
             }
 
@@ -204,7 +346,25 @@ namespace OmTouk.Gameplay
             RefreshLayout(inputHintsRoot.GetComponent<RectTransform>());
         }
 
-        // Opens the Finish Panel showing "RACE COMPLETE", "FINISH!", the actual "COMPLETION TIME", "BEST" time, and the "RESTART RACE" button.
+        public void ShowPausePanel()
+        {
+            BuildUiIfNeeded();
+            if (pausePanelRoot == null) return;
+
+            pausePanelRoot.SetActive(true);
+            RefreshLayout(pauseCardRect);
+
+            if (resumeButton != null && EventSystem.current != null)
+            {
+                EventSystem.current.SetSelectedGameObject(resumeButton.gameObject);
+            }
+        }
+
+        public void HidePausePanel()
+        {
+            if (pausePanelRoot != null) pausePanelRoot.SetActive(false);
+        }
+
         public void ShowFinishPanel(float completionSeconds, float bestSeconds, bool isNewBest, int attemptNumber)
         {
             BuildUiIfNeeded();
@@ -238,21 +398,24 @@ namespace OmTouk.Gameplay
             }
         }
 
-        // Hides the Finish Panel and turns the bottom control hints bar back on when starting a replay.
         public void HideFinishPanel()
         {
             if (finishPanelRoot != null) finishPanelRoot.SetActive(false);
             if (inputHintsRoot != null) inputHintsRoot.SetActive(true);
         }
 
-        // Called when the player clicks the "RESTART RACE" button so RaceManager resets the boat, clock, and countdown.
+        public void OnResumeButtonClicked()
+        {
+            if (raceManager == null) raceManager = FindFirstObjectByType<RaceManager>();
+            raceManager?.ResumeRace();
+        }
+
         public void OnRestartButtonClicked()
         {
             if (raceManager == null) raceManager = FindFirstObjectByType<RaceManager>();
             raceManager?.RestartRace();
         }
 
-        // Builds the UI Canvas and all panels if they are not already placed in the scene.
         public void BuildUiIfNeeded()
         {
             if (_isBuildingUi) return;
@@ -260,10 +423,18 @@ namespace OmTouk.Gameplay
             bool hasStaleFinishHints = finishPanelRoot != null
                 && finishPanelRoot.transform.Find("FinishCard/FinishInputHintsStrip") != null;
 
-            if (!hasStaleFinishHints && countdownRoot != null && finishPanelRoot != null &&
-                timerClockText != null && restartButton != null && inputHintsRow != null)
+            if (!hasStaleFinishHints
+                && countdownRoot != null
+                && finishPanelRoot != null
+                && pausePanelRoot != null
+                && telemetryPanelRoot != null
+                && progressPanelRoot != null
+                && timerClockText != null
+                && restartButton != null
+                && resumeButton != null
+                && inputHintsRow != null)
             {
-                HookRestartButton();
+                HookButtons();
                 return;
             }
 
@@ -299,11 +470,14 @@ namespace OmTouk.Gameplay
                     else DestroyImmediate(child.gameObject);
                 }
 
+                CreateTelemetryBox(rootRect);
                 CreateTimerBox(rootRect);
+                CreateProgressBox(rootRect);
                 CreateCountdownBox(rootRect);
                 CreateInputHintsBar(rootRect);
+                CreatePausePanel(rootRect);
                 CreateFinishPanel(rootRect);
-                HookRestartButton();
+                HookButtons();
             }
             finally
             {
@@ -311,21 +485,124 @@ namespace OmTouk.Gameplay
             }
         }
 
-        void HookRestartButton()
+        void SubscribeBoatEvents()
         {
-            if (restartButton == null) return;
-            restartButton.onClick.RemoveListener(OnRestartButtonClicked);
-            if (restartButton.onClick.GetPersistentEventCount() == 0)
+            if (playerBoat == null) return;
+            playerBoat.OnPaddleEvaluated -= OnPaddleEvaluated;
+            playerBoat.OnPaddleEvaluated += OnPaddleEvaluated;
+            playerBoat.OnBoatReset -= OnBoatReset;
+            playerBoat.OnBoatReset += OnBoatReset;
+        }
+
+        void UnsubscribeBoatEvents()
+        {
+            if (playerBoat == null) return;
+            playerBoat.OnPaddleEvaluated -= OnPaddleEvaluated;
+            playerBoat.OnBoatReset -= OnBoatReset;
+        }
+
+        void OnPaddleEvaluated(PaddleGrade grade, int combo)
+        {
+            _recentGrade = grade;
+            _recentCombo = combo;
+            _gradeTimer = 0.75f;
+        }
+
+        void OnBoatReset()
+        {
+            _recentGrade = PaddleGrade.None;
+            _recentCombo = 0;
+            _gradeTimer = 0f;
+            UpdateBoatTelemetry();
+        }
+
+        void HookButtons()
+        {
+            if (restartButton != null)
             {
-                restartButton.onClick.AddListener(OnRestartButtonClicked);
+                restartButton.onClick.RemoveListener(OnRestartButtonClicked);
+                if (restartButton.onClick.GetPersistentEventCount() == 0)
+                {
+                    restartButton.onClick.AddListener(OnRestartButtonClicked);
+                }
             }
+
+            if (resumeButton != null)
+            {
+                resumeButton.onClick.RemoveListener(OnResumeButtonClicked);
+                if (resumeButton.onClick.GetPersistentEventCount() == 0)
+                {
+                    resumeButton.onClick.AddListener(OnResumeButtonClicked);
+                }
+            }
+
+            if (pauseRestartButton != null)
+            {
+                pauseRestartButton.onClick.RemoveListener(OnRestartButtonClicked);
+                if (pauseRestartButton.onClick.GetPersistentEventCount() == 0)
+                {
+                    pauseRestartButton.onClick.AddListener(OnRestartButtonClicked);
+                }
+            }
+        }
+
+        void CreateTelemetryBox(RectTransform parent)
+        {
+            RectTransform box = CreateBox("BoatTelemetryPanel", parent,
+                new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f),
+                new Vector2(28f, -24f), new Vector2(284f, 146f), PanelBg, GoldColor);
+            telemetryPanelRoot = box.gameObject;
+
+            CreateText("SpeedHeaderText", box, "BOAT SPEED", 13, FontStyle.Bold,
+                GoldColor, TextAnchor.UpperLeft, new Vector2(0f, 1f), new Vector2(0.55f, 1f),
+                new Vector2(16f, -30f), new Vector2(0f, -10f));
+
+            speedMaxText = CreateText("SpeedMaxText", box, "MAX 60.6 m/s", 12, FontStyle.Bold,
+                TextGray, TextAnchor.UpperRight, new Vector2(0.45f, 1f), new Vector2(1f, 1f),
+                new Vector2(0f, -30f), new Vector2(-16f, -10f));
+
+            speedValueText = CreateText("SpeedValueText", box, "0.0 m/s", 26, FontStyle.Bold,
+                TextWhite, TextAnchor.MiddleLeft, new Vector2(0f, 0.56f), new Vector2(1f, 0.84f),
+                new Vector2(16f, 0f), new Vector2(-16f, 0f));
+
+            RectTransform speedTrack = CreateSolidBox("SpeedBarTrack", box, BarTrackColor,
+                new Vector2(0f, 0.46f), new Vector2(1f, 0.46f), new Vector2(0.5f, 0.5f),
+                Vector2.zero, new Vector2(-32f, 10f));
+
+            speedFillImage = CreateFillBar("SpeedBarFill", speedTrack, CyanAccent);
+
+            CreateText("RhythmHeaderText", box, "PADDLE RHYTHM", 12, FontStyle.Bold,
+                GoldColor, TextAnchor.MiddleLeft, new Vector2(0f, 0.28f), new Vector2(0.48f, 0.42f),
+                new Vector2(16f, 0f), Vector2.zero);
+
+            rhythmFeedbackText = CreateText("RhythmFeedbackText", box, "WAIT FOR GO", 12, FontStyle.Bold,
+                TextGray, TextAnchor.MiddleRight, new Vector2(0.44f, 0.28f), new Vector2(1f, 0.42f),
+                Vector2.zero, new Vector2(-16f, 0f));
+
+            RectTransform beatTrack = CreateSolidBox("BeatTrack", box, BarTrackColor,
+                new Vector2(0f, 0.14f), new Vector2(1f, 0.14f), new Vector2(0.5f, 0.5f),
+                Vector2.zero, new Vector2(-32f, 14f));
+            beatTrackRect = beatTrack;
+
+            // Center sweet-spot indicator for on-beat timing.
+            CreateSolidBox("BeatSweetSpot", beatTrack, new Color(0.29f, 0.85f, 0.54f, 0.35f),
+                new Vector2(0.5f, 0f), new Vector2(0.5f, 1f), new Vector2(0.5f, 0.5f),
+                Vector2.zero, new Vector2(44f, 0f));
+
+            CreateSolidBox("BeatCenterTick", beatTrack, GoldColor,
+                new Vector2(0.5f, 0f), new Vector2(0.5f, 1f), new Vector2(0.5f, 0.5f),
+                Vector2.zero, new Vector2(3f, 4f));
+
+            beatMarkerRect = CreateSolidBox("BeatMarker", beatTrack, TextWhite,
+                new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
+                Vector2.zero, new Vector2(10f, 18f));
         }
 
         void CreateTimerBox(RectTransform parent)
         {
             RectTransform box = CreateBox("RaceTimerPanel", parent,
                 new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(1f, 1f),
-                new Vector2(-28f, -24f), new Vector2(256f, 108f), PanelBg, GoldColor);
+                new Vector2(-28f, -24f), new Vector2(268f, 108f), PanelBg, GoldColor);
 
             timerTitleText = CreateText("TimerTitleText", box, "RACE TIME", 14, FontStyle.Bold,
                 GoldColor, TextAnchor.UpperRight, new Vector2(0f, 1f), new Vector2(1f, 1f),
@@ -338,6 +615,32 @@ namespace OmTouk.Gameplay
             timerBestText = CreateText("TimerBestText", box, "BEST  --:--.--", 14, FontStyle.Bold,
                 TextGray, TextAnchor.LowerRight, new Vector2(0f, 0f), new Vector2(1f, 0.34f),
                 new Vector2(16f, 10f), new Vector2(-16f, 0f));
+        }
+
+        void CreateProgressBox(RectTransform parent)
+        {
+            RectTransform box = CreateBox("RaceProgressPanel", parent,
+                new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(1f, 1f),
+                new Vector2(-28f, -142f), new Vector2(268f, 68f), PanelBg, KeycapBorder);
+            progressPanelRoot = box.gameObject;
+
+            CreateText("ProgressLabelText", box, "COURSE PROGRESS", 12, FontStyle.Bold,
+                GoldColor, TextAnchor.UpperLeft, new Vector2(0f, 1f), new Vector2(0.70f, 1f),
+                new Vector2(16f, -28f), new Vector2(0f, -10f));
+
+            progressPercentText = CreateText("ProgressPercentText", box, "0%", 15, FontStyle.Bold,
+                TextWhite, TextAnchor.UpperRight, new Vector2(0.68f, 1f), new Vector2(1f, 1f),
+                new Vector2(0f, -28f), new Vector2(-16f, -8f));
+
+            RectTransform track = CreateSolidBox("ProgressTrack", box, BarTrackColor,
+                new Vector2(0f, 0.44f), new Vector2(1f, 0.44f), new Vector2(0.5f, 0.5f),
+                Vector2.zero, new Vector2(-32f, 8f));
+
+            progressFillImage = CreateFillBar("ProgressFill", track, GoGreenColor);
+
+            progressDistanceText = CreateText("ProgressDistanceText", box, "0 / 4,085 m", 12, FontStyle.Bold,
+                TextGray, TextAnchor.LowerRight, new Vector2(0f, 0f), new Vector2(1f, 0.36f),
+                new Vector2(16f, 6f), new Vector2(-16f, 0f));
         }
 
         void CreateCountdownBox(RectTransform parent)
@@ -375,12 +678,12 @@ namespace OmTouk.Gameplay
         {
             RectTransform bar = CreateBox("InputHintsBar", parent,
                 new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
-                new Vector2(0f, 24f), new Vector2(720f, 54f), PanelBg, KeycapBorder);
+                new Vector2(0f, 24f), new Vector2(780f, 54f), PanelBg, KeycapBorder);
             inputHintsRoot = bar.gameObject;
 
             HorizontalLayoutGroup barLayout = bar.gameObject.AddComponent<HorizontalLayoutGroup>();
             barLayout.padding = new RectOffset(22, 22, 9, 9);
-            barLayout.spacing = 24f;
+            barLayout.spacing = 22f;
             barLayout.childAlignment = TextAnchor.MiddleCenter;
             barLayout.childControlWidth = true;
             barLayout.childControlHeight = true;
@@ -401,6 +704,44 @@ namespace OmTouk.Gameplay
             inputHintsRow = bar;
             _lastHintState = (RaceState)(-1);
             ApplyInputHints(RaceState.Countdown);
+        }
+
+        void CreatePausePanel(RectTransform parent)
+        {
+            GameObject backdrop = new GameObject("PausePanel", typeof(RectTransform), typeof(Image));
+            backdrop.transform.SetParent(parent, false);
+            pausePanelRoot = backdrop;
+
+            RectTransform backdropRect = backdrop.GetComponent<RectTransform>();
+            backdropRect.anchorMin = Vector2.zero;
+            backdropRect.anchorMax = Vector2.one;
+            backdropRect.offsetMin = Vector2.zero;
+            backdropRect.offsetMax = Vector2.zero;
+            backdrop.GetComponent<Image>().color = ScrimBg;
+
+            RectTransform card = CreateBox("PauseCard", backdropRect,
+                new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
+                Vector2.zero, new Vector2(460f, 300f), PanelBg, GoldColor);
+            pauseCardRect = card;
+
+            RectTransform ribbon = CreateSolidBox("PauseHeaderRibbon", card, RedRibbonColor,
+                new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f),
+                new Vector2(0f, -10f), new Vector2(-28f, 34f));
+
+            CreateText("PauseBannerText", ribbon, "RACE PAUSED", 15, FontStyle.Bold,
+                GoldColor, TextAnchor.MiddleCenter, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
+
+            CreateText("PauseTitleText", card, "PAUSED", 42, FontStyle.Bold,
+                TextWhite, TextAnchor.MiddleCenter, new Vector2(0f, 0.58f), new Vector2(1f, 0.82f),
+                new Vector2(20f, 0f), new Vector2(-20f, 0f));
+
+            resumeButton = CreateStyledButton("ResumeButton", card, "RESUME RACE",
+                new Vector2(0.5f, 0.39f), new Vector2(290f, 54f), GoldColor, new Color(0.08f, 0.10f, 0.14f, 1f));
+
+            pauseRestartButton = CreateStyledButton("PauseRestartButton", card, "RESTART RACE",
+                new Vector2(0.5f, 0.17f), new Vector2(290f, 50f), InnerCardBg, TextWhite);
+
+            backdrop.SetActive(false);
         }
 
         void CreateFinishPanel(RectTransform parent)
@@ -464,24 +805,54 @@ namespace OmTouk.Gameplay
                 TextWhite, TextAnchor.MiddleLeft, new Vector2(0.76f, 0.04f), new Vector2(0.94f, 0.28f),
                 Vector2.zero, Vector2.zero);
 
-            RectTransform btnRect = CreateBox("RestartButton", card,
-                new Vector2(0.5f, 0.145f), new Vector2(0.5f, 0.145f), new Vector2(0.5f, 0.5f),
-                Vector2.zero, new Vector2(290f, 60f), GoldColor, ButtonBorder);
-
-            restartButton = btnRect.gameObject.AddComponent<Button>();
-            ColorBlock cb = restartButton.colors;
-            cb.normalColor = GoldColor;
-            cb.highlightedColor = new Color(1f, 0.85f, 0.42f, 1f);
-            cb.pressedColor = new Color(0.80f, 0.60f, 0.18f, 1f);
-            cb.selectedColor = new Color(1f, 0.85f, 0.42f, 1f);
-            restartButton.colors = cb;
-            restartButton.targetGraphic = btnRect.GetComponent<Image>();
-
-            restartButtonText = CreateText("RestartButtonText", btnRect, "RESTART RACE", 22, FontStyle.Bold,
-                new Color(0.08f, 0.10f, 0.14f, 1f), TextAnchor.MiddleCenter, Vector2.zero, Vector2.one,
-                Vector2.zero, Vector2.zero);
+            restartButton = CreateStyledButton("RestartButton", card, "RESTART RACE",
+                new Vector2(0.5f, 0.145f), new Vector2(290f, 60f), GoldColor, new Color(0.08f, 0.10f, 0.14f, 1f));
+            restartButtonText = restartButton.GetComponentInChildren<Text>();
 
             backdrop.SetActive(false);
+        }
+
+        Button CreateStyledButton(string name, RectTransform parent, string label, Vector2 anchorPos, Vector2 size, Color bgColor, Color labelColor)
+        {
+            RectTransform btnRect = CreateBox(name, parent,
+                anchorPos, anchorPos, new Vector2(0.5f, 0.5f),
+                Vector2.zero, size, bgColor, ButtonBorder);
+
+            Button btn = btnRect.gameObject.AddComponent<Button>();
+            ColorBlock cb = btn.colors;
+            cb.normalColor = bgColor;
+            cb.highlightedColor = Color.Lerp(bgColor, Color.white, 0.18f);
+            cb.pressedColor = Color.Lerp(bgColor, Color.black, 0.18f);
+            cb.selectedColor = Color.Lerp(bgColor, Color.white, 0.18f);
+            btn.colors = cb;
+            btn.targetGraphic = btnRect.GetComponent<Image>();
+
+            CreateText(name + "Text", btnRect, label, 20, FontStyle.Bold,
+                labelColor, TextAnchor.MiddleCenter, Vector2.zero, Vector2.one,
+                Vector2.zero, Vector2.zero);
+
+            return btn;
+        }
+
+        Image CreateFillBar(string name, RectTransform track, Color color)
+        {
+            GameObject go = new GameObject(name, typeof(RectTransform), typeof(Image));
+            go.transform.SetParent(track, false);
+            RectTransform rect = go.GetComponent<RectTransform>();
+            rect.anchorMin = Vector2.zero;
+            rect.anchorMax = Vector2.one;
+            rect.offsetMin = Vector2.zero;
+            rect.offsetMax = Vector2.zero;
+
+            Image img = go.GetComponent<Image>();
+            img.sprite = GetFillSprite();
+            img.type = Image.Type.Filled;
+            img.fillMethod = Image.FillMethod.Horizontal;
+            img.fillOrigin = (int)Image.OriginHorizontal.Left;
+            img.fillAmount = 0f;
+            img.color = color;
+            img.raycastTarget = false;
+            return img;
         }
 
         void AddSteerHint(Transform parent, List<string> summaryParts)
