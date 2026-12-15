@@ -2,6 +2,8 @@ using System;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
+
+
 namespace OmTouk.Gameplay
 {
     public enum PaddleGrade
