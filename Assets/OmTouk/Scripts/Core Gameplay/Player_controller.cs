@@ -12,30 +12,15 @@ namespace OmTouk.Gameplay
         Miss
     }
 
-    public enum BoatCollisionType
-    {
-        None,
-        Log,
-        Rock,
-        Boat,
-        Riverbank
-    }
-
     public struct BoatHudData
     {
         public float ForwardSpeed;
         public float TargetSpeed;
         public float MaxSpeed;
         public float NormalizedSpeed;
-        public float CurrentStamina;
-        public float MaxStamina;
-        public float NormalizedStamina;
-        public bool IsExhausted;
         public float BeatPhase;
         public int Combo;
         public PaddleGrade LastPaddleGrade;
-        public bool IsCollisionSlowed;
-        public bool IsBraking;
         public bool ControlEnabled;
     }
 
@@ -56,13 +41,11 @@ namespace OmTouk.Gameplay
 
         [Header("Auto Forward & Deceleration")]
         [Min(0f)] [SerializeField] float baseCruiseSpeed = 3.2f;
-        [Min(0f)] [SerializeField] float minBrakeSpeed = 1.2f;
         [Min(1f)] [SerializeField] float maxSpeed = 10.5f;
-        [Min(0.5f)] [SerializeField] float accelerationRate = 16.0f;
+        [Min(0.5f)] [SerializeField] float accelerationRate = 10.0f;
         [Min(0.5f)] [SerializeField] float decelerationRate = 3.5f;
-        [Min(0.5f)] [SerializeField] float brakeDeceleration = 7.5f;
-        [Min(0.1f)] [SerializeField] float boostDecayRate = 1.50f;
-        [Min(0f)] [SerializeField] float turnSpeedBleed = 0.65f;
+        [Min(0.1f)] [SerializeField] float boostDecayRate = 1.65f;
+        [Min(0f)] [SerializeField] float turnSpeedBleed = 0.75f;
         [SerializeField] bool adaptSpeedToHullScale = true;
 
         [Header("Steering")]
@@ -96,34 +79,7 @@ namespace OmTouk.Gameplay
         [Min(0f)] [SerializeField] float perfectBoostImpulse = 4.2f;
         [Min(0f)] [SerializeField] float goodBoostImpulse = 2.6f;
         [Min(0f)] [SerializeField] float missBoostImpulse = 0.75f;
-        [Min(0.05f)] [SerializeField] float minPaddleCooldown = 0.14f;
-
-        [Header("Stamina")]
-        [Min(1f)] [SerializeField] float maxStamina = 100.0f;
-        [Min(0f)] [SerializeField] float perfectStaminaCost = 10.0f;
-        [Min(0f)] [SerializeField] float goodStaminaCost = 8.0f;
-        [Min(0f)] [SerializeField] float missStaminaCost = 4.0f;
-        [Min(0f)] [SerializeField] float staminaRegenRate = 22.0f;
-        [Min(0f)] [SerializeField] float staminaRegenDelay = 0.85f;
-        [Min(0f)] [SerializeField] float exhaustionRecoveryThreshold = 20.0f;
-
-        [Header("Obstacle Collisions")]
-        [Min(0.1f)] [SerializeField] float minCollisionImpactSpeed = 0.8f;
-        [Min(0.05f)] [SerializeField] float collisionPenaltyCooldown = 0.45f;
-        [Range(0.1f, 1f)] [SerializeField] float rockSpeedFactor = 0.40f;
-        [Min(0.1f)] [SerializeField] float rockPenaltyDuration = 1.10f;
-        [Min(0f)] [SerializeField] float rockDeflectSpeed = 2.6f;
-        [Range(0.1f, 1f)] [SerializeField] float logSpeedFactor = 0.55f;
-        [Min(0.1f)] [SerializeField] float logPenaltyDuration = 0.85f;
-        [Min(0f)] [SerializeField] float logDeflectSpeed = 2.0f;
-        [Range(0.1f, 1f)] [SerializeField] float boatSpeedFactor = 0.72f;
-        [Min(0.1f)] [SerializeField] float boatPenaltyDuration = 0.55f;
-        [Min(0f)] [SerializeField] float boatDeflectSpeed = 1.6f;
-        [Range(0.1f, 1f)] [SerializeField] float bankSpeedFactor = 0.78f;
-        [Min(0.1f)] [SerializeField] float bankPenaltyDuration = 0.40f;
-        [Min(0f)] [SerializeField] float bankDeflectSpeed = 1.2f;
-        [Min(0f)] [SerializeField] float collisionStaminaPenalty = 8.0f;
-        [Min(10f)] [SerializeField] float maxCollisionYawDeg = 180.0f;
+        [Min(0.05f)] [SerializeField] float minPaddleCooldown = 0.22f;
 
         [Header("HUD & Debug")]
         [SerializeField] bool showDebugHud = true;
@@ -131,7 +87,6 @@ namespace OmTouk.Gameplay
         [Header("Optional Input System Actions")]
         [SerializeField] InputActionReference steerAction = null;
         [SerializeField] InputActionReference paddleAction = null;
-        [SerializeField] InputActionReference brakeAction = null;
         [SerializeField] InputActionReference resetAction = null;
         [SerializeField] InputActionReference pauseAction = null;
 
@@ -154,19 +109,11 @@ namespace OmTouk.Gameplay
         float _currentRollDeg;
         float _currentPitchDeg;
 
-        float _currentStamina;
-        float _staminaRegenTimer;
-        bool _isExhausted;
-
-        float _collisionSlowTimer;
-        float _collisionSlowFactor = 1f;
-        float _collisionCooldownTimer;
         float _lastGradeDisplayTimer;
 
         public bool ControlEnabled => controlEnabled;
         public float SteerInput { get; private set; }
         public float SmoothedSteer => _smoothedSteer;
-        public bool IsBraking { get; private set; }
         public float ForwardSpeed { get; private set; }
         public float TargetSpeed { get; private set; }
         public float CurrentYawRateDeg { get; private set; }
@@ -176,20 +123,12 @@ namespace OmTouk.Gameplay
         public float BeatPhase => beatInterval > 0f ? _beatElapsed / beatInterval : 0f;
         public int Combo { get; private set; }
         public PaddleGrade LastPaddleGrade { get; private set; }
-        public float CurrentStamina => _currentStamina;
-        public float MaxStamina => maxStamina;
-        public float NormalizedStamina => maxStamina > 0.01f ? Mathf.Clamp01(_currentStamina / maxStamina) : 0f;
-        public bool IsExhausted => _isExhausted;
-        public bool IsCollisionSlowed => _collisionSlowTimer > 0f;
-        public BoatCollisionType LastCollisionType { get; private set; }
         public bool PaddlePressedThisStep => _paddlePressedQueued;
         public Rigidbody Body => _rb;
         public BoatHudData HudData => BuildHudData();
 
         public event Action OnPausePressed;
         public event Action<PaddleGrade, int> OnPaddleEvaluated;
-        public event Action<float, float, bool> OnStaminaChanged;
-        public event Action<BoatCollisionType, float> OnObstacleCollision;
         public event Action<BoatHudData> OnHudUpdated;
         public event Action OnBoatReset;
 
@@ -200,8 +139,6 @@ namespace OmTouk.Gameplay
             _activeWaterlineY = useStartHeightAsWaterline ? transform.position.y : waterLevelY;
             _startPosition = new Vector3(transform.position.x, _activeWaterlineY, transform.position.z);
             _startRotation = Quaternion.Euler(0f, transform.eulerAngles.y, 0f);
-            _currentStamina = maxStamina;
-            _isExhausted = false;
 
             ConfigurePhysicsBody();
             EnforceWaterlineStability();
@@ -220,7 +157,6 @@ namespace OmTouk.Gameplay
         {
             steerAction?.action?.Enable();
             paddleAction?.action?.Enable();
-            brakeAction?.action?.Enable();
             resetAction?.action?.Enable();
             pauseAction?.action?.Enable();
         }
@@ -250,20 +186,6 @@ namespace OmTouk.Gameplay
         {
             float dt = Time.fixedDeltaTime;
 
-            if (_collisionCooldownTimer > 0f)
-            {
-                _collisionCooldownTimer = Mathf.Max(0f, _collisionCooldownTimer - dt);
-            }
-
-            if (_collisionSlowTimer > 0f)
-            {
-                _collisionSlowTimer = Mathf.Max(0f, _collisionSlowTimer - dt);
-                if (_collisionSlowTimer <= 0f)
-                {
-                    _collisionSlowFactor = 1f;
-                }
-            }
-
             if (_lastGradeDisplayTimer > 0f)
             {
                 _lastGradeDisplayTimer = Mathf.Max(0f, _lastGradeDisplayTimer - dt);
@@ -276,7 +198,6 @@ namespace OmTouk.Gameplay
                 {
                     EvaluatePaddleInput();
                 }
-                UpdateStamina(dt);
             }
             else
             {
@@ -293,11 +214,6 @@ namespace OmTouk.Gameplay
         void LateUpdate()
         {
             UpdateVisualWaterStability(Time.deltaTime);
-        }
-
-        void OnCollisionEnter(Collision collision)
-        {
-            HandleCollision(collision);
         }
 
         void OnCollisionStay(Collision collision)
@@ -391,28 +307,14 @@ namespace OmTouk.Gameplay
             TargetSpeed = 0f;
             CurrentYawRateDeg = 0f;
 
-            _currentStamina = maxStamina;
-            _staminaRegenTimer = 0f;
-            _isExhausted = false;
-
-            _collisionSlowTimer = 0f;
-            _collisionSlowFactor = 1f;
-            _collisionCooldownTimer = 0f;
-            LastCollisionType = BoatCollisionType.None;
             _lastGradeDisplayTimer = 0f;
 
             _currentRollDeg = 0f;
             _currentPitchDeg = 0f;
             ResetVisualChildrenToRest();
 
-            OnStaminaChanged?.Invoke(_currentStamina, maxStamina, _isExhausted);
             OnHudUpdated?.Invoke(BuildHudData());
             OnBoatReset?.Invoke();
-        }
-
-        public void ApplyExternalObstacleHit(BoatCollisionType type, Vector3 worldPushDirection, float impactSpeed)
-        {
-            ApplyObstaclePenalty(type, worldPushDirection, impactSpeed);
         }
 
         float GetMotionScale()
@@ -430,15 +332,9 @@ namespace OmTouk.Gameplay
                 TargetSpeed = TargetSpeed,
                 MaxSpeed = MaxSpeed,
                 NormalizedSpeed = NormalizedSpeed,
-                CurrentStamina = _currentStamina,
-                MaxStamina = maxStamina,
-                NormalizedStamina = NormalizedStamina,
-                IsExhausted = _isExhausted,
                 BeatPhase = BeatPhase,
                 Combo = Combo,
                 LastPaddleGrade = LastPaddleGrade,
-                IsCollisionSlowed = IsCollisionSlowed,
-                IsBraking = IsBraking,
                 ControlEnabled = controlEnabled
             };
         }
@@ -475,7 +371,6 @@ namespace OmTouk.Gameplay
         {
             SteerInput = 0f;
             _smoothedSteer = 0f;
-            IsBraking = false;
             _paddlePressedQueued = false;
             ResetPaddlingCycle();
         }
@@ -517,34 +412,22 @@ namespace OmTouk.Gameplay
 
             _paddleCooldownTimer = minPaddleCooldown;
 
-            if (_isExhausted || _currentStamina <= 0.01f)
-            {
-                Combo = 0;
-                LastPaddleGrade = PaddleGrade.Miss;
-                _lastGradeDisplayTimer = 0.65f;
-                OnPaddleEvaluated?.Invoke(PaddleGrade.Miss, Combo);
-                return;
-            }
-
             float distanceToBeat = Mathf.Min(_beatElapsed, beatInterval - _beatElapsed);
             int targetBeatIndex = _beatElapsed <= beatInterval * 0.5f ? _beatIndex : _beatIndex + 1;
 
             PaddleGrade grade;
             float impulse;
-            float staminaCost;
 
             if (targetBeatIndex == _lastScoredBeatIndex)
             {
                 grade = PaddleGrade.Miss;
                 impulse = 0f;
-                staminaCost = missStaminaCost;
                 Combo = 0;
             }
             else if (distanceToBeat <= perfectTolerance)
             {
                 grade = PaddleGrade.Perfect;
                 impulse = perfectBoostImpulse;
-                staminaCost = perfectStaminaCost;
                 _lastScoredBeatIndex = targetBeatIndex;
                 Combo++;
             }
@@ -552,7 +435,6 @@ namespace OmTouk.Gameplay
             {
                 grade = PaddleGrade.Good;
                 impulse = goodBoostImpulse;
-                staminaCost = goodStaminaCost;
                 _lastScoredBeatIndex = targetBeatIndex;
                 Combo++;
             }
@@ -560,11 +442,8 @@ namespace OmTouk.Gameplay
             {
                 grade = PaddleGrade.Miss;
                 impulse = missBoostImpulse;
-                staminaCost = missStaminaCost;
                 Combo = 0;
             }
-
-            ConsumeStamina(staminaCost);
 
             if (impulse > 0f)
             {
@@ -579,185 +458,16 @@ namespace OmTouk.Gameplay
             OnPaddleEvaluated?.Invoke(grade, Combo);
         }
 
-        void ConsumeStamina(float amount)
-        {
-            if (amount <= 0f) return;
-
-            _currentStamina = Mathf.Max(0f, _currentStamina - amount);
-            _staminaRegenTimer = staminaRegenDelay;
-
-            if (_currentStamina <= 0.01f)
-            {
-                _currentStamina = 0f;
-                _isExhausted = true;
-            }
-
-            OnStaminaChanged?.Invoke(_currentStamina, maxStamina, _isExhausted);
-        }
-
-        void UpdateStamina(float dt)
-        {
-            if (_staminaRegenTimer > 0f)
-            {
-                _staminaRegenTimer = Mathf.Max(0f, _staminaRegenTimer - dt);
-                return;
-            }
-
-            if (_currentStamina >= maxStamina) return;
-
-            _currentStamina = Mathf.Min(maxStamina, _currentStamina + staminaRegenRate * dt);
-            if (_isExhausted && _currentStamina >= exhaustionRecoveryThreshold)
-            {
-                _isExhausted = false;
-            }
-
-            OnStaminaChanged?.Invoke(_currentStamina, maxStamina, _isExhausted);
-        }
-
-        void HandleCollision(Collision collision)
-        {
-            EnforceWaterlineStability();
-
-            if (collision == null || collision.collider == null) return;
-            if (_collisionCooldownTimer > 0f) return;
-
-            float impactSpeed = collision.relativeVelocity.magnitude;
-            if (impactSpeed < minCollisionImpactSpeed && collision.contactCount > 0)
-            {
-                impactSpeed = Mathf.Max(impactSpeed, Mathf.Abs(ForwardSpeed));
-            }
-            if (impactSpeed < minCollisionImpactSpeed) return;
-
-            BoatCollisionType type = ClassifyCollision(collision.collider);
-            Vector3 normal = Vector3.zero;
-            if (collision.contactCount > 0)
-            {
-                normal = collision.GetContact(0).normal;
-            }
-            normal.y = 0f;
-            if (normal.sqrMagnitude < 0.0001f)
-            {
-                normal = transform.position - collision.collider.bounds.ClosestPoint(transform.position);
-                normal.y = 0f;
-            }
-            if (normal.sqrMagnitude < 0.0001f)
-            {
-                normal = -transform.forward;
-            }
-            normal.Normalize();
-
-            ApplyObstaclePenalty(type, normal, impactSpeed);
-        }
-
-        BoatCollisionType ClassifyCollision(Collider other)
-        {
-            if (other.GetComponentInParent<Player_controller>() != null)
-            {
-                return BoatCollisionType.Boat;
-            }
-
-            string lowerName = other.name.ToLowerInvariant();
-            if (lowerName.Contains("boat") || other.CompareTag("Player"))
-            {
-                return BoatCollisionType.Boat;
-            }
-            if (lowerName.Contains("rock"))
-            {
-                return BoatCollisionType.Rock;
-            }
-            if (lowerName.Contains("log") || lowerName.Contains("wood") || lowerName.Contains("branch"))
-            {
-                return BoatCollisionType.Log;
-            }
-            return BoatCollisionType.Riverbank;
-        }
-
-        void ApplyObstaclePenalty(BoatCollisionType type, Vector3 pushDirection, float impactSpeed)
-        {
-            float speedFactor;
-            float penaltyDuration;
-            float deflectBase;
-            float staminaHit = 0f;
-
-            switch (type)
-            {
-                case BoatCollisionType.Rock:
-                    speedFactor = rockSpeedFactor;
-                    penaltyDuration = rockPenaltyDuration;
-                    deflectBase = rockDeflectSpeed;
-                    staminaHit = collisionStaminaPenalty;
-                    break;
-                case BoatCollisionType.Log:
-                    speedFactor = logSpeedFactor;
-                    penaltyDuration = logPenaltyDuration;
-                    deflectBase = logDeflectSpeed;
-                    staminaHit = collisionStaminaPenalty * 0.75f;
-                    break;
-                case BoatCollisionType.Boat:
-                    speedFactor = boatSpeedFactor;
-                    penaltyDuration = boatPenaltyDuration;
-                    deflectBase = boatDeflectSpeed;
-                    break;
-                default:
-                    speedFactor = bankSpeedFactor;
-                    penaltyDuration = bankPenaltyDuration;
-                    deflectBase = bankDeflectSpeed;
-                    break;
-            }
-
-            _collisionCooldownTimer = collisionPenaltyCooldown;
-            _collisionSlowFactor = Mathf.Min(_collisionSlowFactor, speedFactor);
-            _collisionSlowTimer = Mathf.Max(_collisionSlowTimer, penaltyDuration);
-            _boostSpeed *= speedFactor;
-            Combo = 0;
-            LastCollisionType = type;
-
-            if (staminaHit > 0f)
-            {
-                ConsumeStamina(staminaHit);
-            }
-
-            if (_rb != null)
-            {
-                Vector3 horizNormal = new Vector3(pushDirection.x, 0f, pushDirection.z);
-                if (horizNormal.sqrMagnitude > 0.0001f)
-                {
-                    horizNormal.Normalize();
-                }
-                else
-                {
-                    horizNormal = -transform.forward;
-                }
-
-                float scale = GetMotionScale();
-                Vector3 vel = _rb.linearVelocity * speedFactor;
-                vel += horizNormal * (deflectBase * scale);
-                vel.y = 0f;
-
-                float maxAllowed = MaxSpeed * 1.15f;
-                if (vel.magnitude > maxAllowed)
-                {
-                    vel = vel.normalized * maxAllowed;
-                }
-                _rb.linearVelocity = vel;
-            }
-
-            float severity = Mathf.Clamp01(impactSpeed / Mathf.Max(1f, MaxSpeed));
-            OnObstacleCollision?.Invoke(type, severity);
-        }
-
         void ReadPlayerInput()
         {
             if (!controlEnabled)
             {
                 SteerInput = 0f;
-                IsBraking = false;
                 _paddlePressedQueued = false;
                 return;
             }
 
             SteerInput = Mathf.Clamp(ReadSteerValue(), -1f, 1f);
-            IsBraking = IsBrakeHeld();
 
             if (WasPaddleTriggeredThisFrame())
             {
@@ -789,23 +499,6 @@ namespace OmTouk.Gameplay
             }
 
             return steer;
-        }
-
-        bool IsBrakeHeld()
-        {
-            if (brakeAction != null && brakeAction.action != null)
-            {
-                return brakeAction.action.IsPressed();
-            }
-
-            Keyboard kb = Keyboard.current;
-            if (kb != null && (kb.sKey.isPressed || kb.downArrowKey.isPressed))
-            {
-                return true;
-            }
-
-            Gamepad pad = Gamepad.current;
-            return pad != null && pad.leftTrigger.ReadValue() > 0.25f;
         }
 
         bool WasPaddleTriggeredThisFrame()
@@ -864,12 +557,9 @@ namespace OmTouk.Gameplay
             if (_rb == null) return;
 
             float scale = GetMotionScale();
-            float scaledCruise = baseCruiseSpeed * scale;
-            float scaledMinBrake = minBrakeSpeed * scale;
             float scaledMax = maxSpeed * scale;
             float scaledAccel = accelerationRate * scale;
             float scaledDecel = decelerationRate * scale;
-            float scaledBrakeDecel = brakeDeceleration * scale;
 
             Vector3 velocity = _rb.linearVelocity;
             ForwardSpeed = Vector3.Dot(velocity, transform.forward);
@@ -882,16 +572,7 @@ namespace OmTouk.Gameplay
                 float totalBoostDecay = boostDecayRate + turnDrag;
                 _boostSpeed = Mathf.MoveTowards(_boostSpeed, 0f, totalBoostDecay * dt);
 
-                if (IsBraking)
-                {
-                    _boostSpeed = Mathf.MoveTowards(_boostSpeed, 0f, brakeDeceleration * dt);
-                    TargetSpeed = Mathf.Min(scaledCruise, scaledMinBrake) * _collisionSlowFactor;
-                }
-                else
-                {
-                    float rawTarget = Mathf.Min(scaledMax, (baseCruiseSpeed + _boostSpeed) * scale);
-                    TargetSpeed = rawTarget * _collisionSlowFactor;
-                }
+                TargetSpeed = Mathf.Min(scaledMax, (baseCruiseSpeed + _boostSpeed) * scale);
             }
             else
             {
@@ -899,8 +580,7 @@ namespace OmTouk.Gameplay
                 TargetSpeed = 0f;
             }
 
-            float decelRate = IsBraking ? scaledBrakeDecel : scaledDecel;
-            float rate = TargetSpeed >= ForwardSpeed ? scaledAccel : decelRate;
+            float rate = TargetSpeed >= ForwardSpeed ? scaledAccel : scaledDecel;
             float nextForwardSpeed = Mathf.MoveTowards(ForwardSpeed, TargetSpeed, rate * dt);
 
             Vector3 lateralVelocity = Vector3.Project(velocity, transform.right);
@@ -924,7 +604,7 @@ namespace OmTouk.Gameplay
             Vector3 angVel = _rb.angularVelocity;
             angVel.x = 0f;
             angVel.y = Mathf.MoveTowards(angVel.y, targetYawRad, yawRateChange * dt);
-            float maxYawRad = maxCollisionYawDeg * Mathf.Deg2Rad;
+            float maxYawRad = 180.0f * Mathf.Deg2Rad;
             angVel.y = Mathf.Clamp(angVel.y, -maxYawRad, maxYawRad);
             angVel.z = 0f;
             _rb.angularVelocity = angVel;
@@ -1004,7 +684,7 @@ namespace OmTouk.Gameplay
 
             const float pad = 14f;
             const float width = 260f;
-            const float height = 132f;
+            const float height = 94f;
 
             GUI.Box(new Rect(pad, pad, width, height), "Om Touk — Boat HUD");
 
@@ -1012,15 +692,6 @@ namespace OmTouk.Gameplay
             GUI.Label(new Rect(pad + 10f, y, width - 20f, 20f),
                 $"Speed: {ForwardSpeed:F1} / {MaxSpeed:F1} m/s  (Boost +{CurrentBoost:F1})");
             y += 22f;
-
-            string exhaustText = _isExhausted ? " [EXHAUSTED]" : string.Empty;
-            GUI.Label(new Rect(pad + 10f, y, width - 20f, 20f),
-                $"Stamina: {_currentStamina:F0} / {maxStamina:F0}{exhaustText}");
-            y += 20f;
-
-            GUI.Box(new Rect(pad + 10f, y, width - 20f, 10f), GUIContent.none);
-            GUI.Box(new Rect(pad + 10f, y, (width - 20f) * NormalizedStamina, 10f), " ");
-            y += 16f;
 
             float barW = width - 20f;
             GUI.Box(new Rect(pad + 10f, y, barW, 12f), GUIContent.none);
