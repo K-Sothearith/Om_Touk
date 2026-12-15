@@ -33,6 +33,8 @@ namespace OmTouk.World
         [Min(1f)] public float waterRowSpacing = 4f;
         [Tooltip("Vertices across the river width.")]
         [Range(2, 32)] public int waterColumns = 8;
+        [Tooltip("Length of the original river profile in metres. Set to zero to fit the profile to the full spline.")]
+        [Min(0f)] public float originalProfileLength;
 
         [Header("Ground Elevation and Riverbanks")]
         [Tooltip("Nominal height of the surrounding ground above the water surface (metres).")]
