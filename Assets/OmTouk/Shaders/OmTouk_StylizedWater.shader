@@ -30,6 +30,43 @@ Shader "OmTouk/StylizedWater"
         HLSLINCLUDE
         #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
 
+        // Global boat transform uniforms updated by OmToukBoatWaterClipper (kept outside UnityPerMaterial for SRP Batcher)
+        int _OmToukBoatCount;
+        float4x4 _OmToukBoatInvMats[8];
+
+        bool IsInsideBoatHull(float3 positionWS)
+        {
+            int count = min(_OmToukBoatCount, 8);
+            [loop]
+            for (int i = 0; i < count; i++)
+            {
+                float3 localPos = mul(_OmToukBoatInvMats[i], float4(positionWS, 1.0)).xyz;
+                if (localPos.z < -1.26 || localPos.z > 1.14) continue;
+
+                float s = (localPos.z + 0.06) / 1.22;
+                float absS = abs(s);
+                if (absS >= 1.0) continue;
+
+                float s2 = s * s;
+                float s4 = s2 * s2;
+                float ky = -0.150 + 0.145 * s2 + 0.055 * s4;
+                float sy =  0.135 + 0.035 * s2 + 0.015 * s4;
+                float t = (localPos.y - ky) / max(sy - ky, 0.001);
+                if (t <= 0.0 || t > 1.08) continue;
+
+                float core = pow(max(0.0, 1.0 - pow(absS, 2.7)), 0.65);
+                float w = max(0.012, 0.336 * core);
+                float outerScale = (t < 0.24)
+                    ? (0.58 * (t / 0.24))
+                    : ((t < 0.56) ? lerp(0.58, 0.89, (t - 0.24) / 0.32)
+                                  : lerp(0.89, 0.98, saturate((t - 0.56) / 0.44)));
+                float clipHalfW = max(0.0, w * outerScale - 0.014);
+                if (abs(localPos.x) < clipHalfW)
+                    return true;
+            }
+            return false;
+        }
+
         CBUFFER_START(UnityPerMaterial)
             half4 _ShallowColor;
             half4 _DeepColor;
@@ -91,6 +128,9 @@ Shader "OmTouk/StylizedWater"
 
             half4 frag(Varyings input) : SV_Target
             {
+                if (IsInsideBoatHull(input.positionWS))
+                    discard;
+
                 // Colour: shallow near the banks, deeper toward the centre (uv.y carries local half-width).
                 float hw = input.uv.y > 0.1 ? input.uv.y : _HalfWidth;
                 float lateral = abs(input.uv.x);
@@ -141,17 +181,24 @@ Shader "OmTouk/StylizedWater"
             #pragma fragment DepthFrag
 
             struct DepthAttributes { float4 positionOS : POSITION; };
-            struct DepthVaryings { float4 positionCS : SV_POSITION; };
+            struct DepthVaryings
+            {
+                float4 positionCS : SV_POSITION;
+                float3 positionWS : TEXCOORD0;
+            };
 
             DepthVaryings DepthVert(DepthAttributes input)
             {
                 DepthVaryings output;
+                output.positionWS = TransformObjectToWorld(input.positionOS.xyz);
                 output.positionCS = TransformObjectToHClip(input.positionOS.xyz);
                 return output;
             }
 
             half DepthFrag(DepthVaryings input) : SV_Target
             {
+                if (IsInsideBoatHull(input.positionWS))
+                    discard;
                 return 0;
             }
             ENDHLSL
