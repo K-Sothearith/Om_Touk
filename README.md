@@ -132,7 +132,9 @@ The following **four Unity Asset Store packs are present in the repository**. Th
 | **Stylized Low Poly Village & Nature** | [Unity Asset Store](https://assetstore.unity.com/packages/3d/environments/stylized-low-poly-village-nature-428444) | Village props, nature and river-side decoration | `Assets/StylizedLowPolyVillageNature/` |
 | **Low-Poly Farm Pack** | [Unity Asset Store](https://assetstore.unity.com/packages/3d/props/low-poly-farm-pack-395940) | Crop fields and farming props | `Assets/Aletheia-Low_Poly_Farm_Pack/` |
 
-Third-party assets remain the intellectual property of their respective creators. Custom Khmer-specific models and any additional assets will be credited here when added.
+Phase E3 uses selected tree, reed, dock, canopy, and farm-prop meshes from the four packs above through local scenery variants. The stilt houses, rice paddies, banana rows, and festival structures are custom Om Touk meshes. The festival’s Cambodian flag texture is a rasterization of the public-domain artwork credited on Wikimedia Commons. [Flag of Cambodia source and licensing](https://commons.wikimedia.org/wiki/File:Flag_of_Cambodia.svg)
+
+Third-party assets remain the intellectual property of their respective creators.
 
 ## Tutorials, references and development assistance
 
