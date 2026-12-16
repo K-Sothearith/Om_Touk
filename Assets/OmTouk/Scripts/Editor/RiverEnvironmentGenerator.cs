@@ -23,6 +23,14 @@ namespace OmTouk.WorldEditor
         Vector2[] _ab;
         float[] _abLenSq;
         Vector2[] _segDir;
+        SegmentRange _range;
+
+        sealed class SegmentRange
+        {
+            public Vector2 Min, Max;
+            public int Start, End;
+            public SegmentRange Left, Right;
+        }
 
         public void BuildDistanceField()
         {
@@ -39,6 +47,63 @@ namespace OmTouk.WorldEditor
                 _abLenSq[i] = lsq;
                 _segDir[i] = _ab[i] / Mathf.Sqrt(lsq);
             }
+            _range = BuildRange(0, n);
+        }
+
+        SegmentRange BuildRange(int start, int end)
+        {
+            var range = new SegmentRange { Start = start, End = end, Min = Points[start], Max = Points[start] };
+            if (end - start <= 8)
+            {
+                for (int i = start + 1; i <= end; i++)
+                {
+                    range.Min = Vector2.Min(range.Min, Points[i]);
+                    range.Max = Vector2.Max(range.Max, Points[i]);
+                }
+                return range;
+            }
+
+            int middle = (start + end) / 2;
+            range.Left = BuildRange(start, middle);
+            range.Right = BuildRange(middle, end);
+            range.Min = Vector2.Min(range.Left.Min, range.Right.Min);
+            range.Max = Vector2.Max(range.Left.Max, range.Right.Max);
+            return range;
+        }
+
+        static float BoxDistanceSquared(SegmentRange range, float x, float z)
+        {
+            float dx = Mathf.Max(0f, Mathf.Max(range.Min.x - x, x - range.Max.x));
+            float dz = Mathf.Max(0f, Mathf.Max(range.Min.y - z, z - range.Max.y));
+            return dx * dx + dz * dz;
+        }
+
+        void Search(SegmentRange range, float x, float z, ref float bestD2, ref int bestI, ref float bestT)
+        {
+            if (BoxDistanceSquared(range, x, z) > bestD2 + 0.001f) return;
+            if (range.Left != null)
+            {
+                SegmentRange first = range.Left, second = range.Right;
+                if (BoxDistanceSquared(second, x, z) < BoxDistanceSquared(first, x, z))
+                    (first, second) = (second, first);
+                Search(first, x, z, ref bestD2, ref bestI, ref bestT);
+                Search(second, x, z, ref bestD2, ref bestI, ref bestT);
+                return;
+            }
+
+            for (int i = range.Start; i < range.End; i++)
+            {
+                float px = x - _a[i].x, pz = z - _a[i].y;
+                float t = Mathf.Clamp01((px * _ab[i].x + pz * _ab[i].y) / _abLenSq[i]);
+                float dx = px - _ab[i].x * t, dz = pz - _ab[i].y * t;
+                float d2 = dx * dx + dz * dz;
+                if (d2 < bestD2 || (d2 == bestD2 && i < bestI))
+                {
+                    bestD2 = d2;
+                    bestI = i;
+                    bestT = t;
+                }
+            }
         }
 
         /// <summary>
@@ -50,19 +115,7 @@ namespace OmTouk.WorldEditor
             float bestD2 = float.MaxValue;
             int bestI = 0;
             float bestT = 0f;
-            for (int i = 0; i < _a.Length; i++)
-            {
-                float px = x - _a[i].x, pz = z - _a[i].y;
-                float t = Mathf.Clamp01((px * _ab[i].x + pz * _ab[i].y) / _abLenSq[i]);
-                float dx = px - _ab[i].x * t, dz = pz - _ab[i].y * t;
-                float d2 = dx * dx + dz * dz;
-                if (d2 < bestD2)
-                {
-                    bestD2 = d2;
-                    bestI = i;
-                    bestT = t;
-                }
-            }
+            Search(_range, x, z, ref bestD2, ref bestI, ref bestT);
 
             dist = Mathf.Sqrt(bestD2);
             s = Cumulative[bestI] + bestT * (Cumulative[bestI + 1] - Cumulative[bestI]);
@@ -149,6 +202,47 @@ namespace OmTouk.WorldEditor
             }
         }
 
+        public static void AppendCourseExtension(SplineContainer container)
+        {
+            Spline spline = container.Spline;
+            Vector3[] extension =
+            {
+                new Vector3(  22f, 0f, 1050f),
+                new Vector3(  90f, 0f, 1235f),
+                new Vector3( 132f, 0f, 1420f),
+                new Vector3(  85f, 0f, 1580f),
+                new Vector3( -40f, 0f, 1760f),
+                new Vector3(-112f, 0f, 1920f),
+                new Vector3( -94f, 0f, 2130f),
+                new Vector3( -12f, 0f, 2305f),
+                new Vector3( 100f, 0f, 2495f),
+                new Vector3( 134f, 0f, 2690f),
+                new Vector3(  69f, 0f, 2880f),
+                new Vector3( -51f, 0f, 3050f),
+                new Vector3(-121f, 0f, 3230f),
+                new Vector3( -75f, 0f, 3420f),
+                new Vector3(   8f, 0f, 3590f),
+                new Vector3(  43f, 0f, 3750f),
+                new Vector3(  43f, 0f, 3845f)
+            };
+
+            // Keep the original terminal knot and its tangents. The first new segment
+            // follows its downstream heading before the course opens into the new bends.
+            Vector3 previous = (Vector3)spline[spline.Count - 1].Position;
+            for (int i = 0; i < extension.Length; i++)
+            {
+                Vector3 point = extension[i];
+                Vector3 next = extension[Mathf.Min(i + 1, extension.Length - 1)];
+                Vector3 direction = i == 0 || i >= extension.Length - 2 ? Vector3.forward : (next - previous).normalized;
+                float incoming = Vector3.Distance(previous, point);
+                float outgoing = i == extension.Length - 1 ? incoming : Vector3.Distance(point, next);
+                float handle = (incoming + outgoing) / 6f;
+                spline.Add(new BezierKnot((float3)point, new float3(0f, 0f, -handle),
+                    new float3(0f, 0f, handle), Quaternion.LookRotation(direction)), TangentMode.Mirrored);
+                previous = point;
+            }
+        }
+
         // ------------------------------------------------------------------ centreline & river profile helpers
 
         public static Centerline BuildCenterline(RiverEnvironment env, float step)
@@ -203,11 +297,17 @@ namespace OmTouk.WorldEditor
 
         public static float HalfWidthAt(RiverEnvironment env, float s, float totalLength)
         {
-            float u = Mathf.Clamp01(s / Mathf.Max(1f, totalLength));
+            float u = ProfileStation(env, s, totalLength);
             float wave = 0.65f * Mathf.Sin(2f * Mathf.PI * 1.25f * u + 0.3f)
                        + 0.35f * Mathf.Cos(2f * Mathf.PI * 2.15f * u - 0.5f);
             float hw = env.riverWidth * 0.5f + env.riverWidthVariation * 0.5f * wave;
             return Mathf.Clamp(hw, 22.5f, 30f); // keeps total width within ~45-60 m
+        }
+
+        static float ProfileStation(RiverEnvironment env, float s, float totalLength)
+        {
+            float length = env.originalProfileLength > 0f ? env.originalProfileLength : totalLength;
+            return Mathf.Clamp(s, 0f, totalLength) / Mathf.Max(1f, length);
         }
 
         static float Smooth01(float t)
@@ -259,6 +359,11 @@ namespace OmTouk.WorldEditor
 
             env.waterFilter.sharedMesh = water;
             env.landFilter.sharedMesh = land;
+            if (env.landFilter.TryGetComponent(out MeshCollider terrainCollider))
+            {
+                terrainCollider.sharedMesh = null;
+                terrainCollider.sharedMesh = land;
+            }
             ApplyMaterials(env);
 
             env.lastCenterlineLength = cl.Length;
@@ -494,13 +599,20 @@ namespace OmTouk.WorldEditor
 
             float OuterWidth(float s, float side)
             {
-                float u = Mathf.Clamp01(s / Mathf.Max(1f, cl.Length));
+                float u = ProfileStation(env, s, cl.Length);
                 // Gradual base undulation plus wider pockets for future village, farm and finish zones.
                 float baseW = env.terrainBaseWidth + 3f * Mathf.Sin(u * Mathf.PI * 3f + side * 0.8f);
                 float extra = 0f;
                 if (side > 0f) extra = Mathf.Max(extra, Pocket(u, 0.24f, 0.16f)); // Village pocket (right)
                 else           extra = Mathf.Max(extra, Pocket(u, 0.56f, 0.18f)); // Agricultural pocket (left)
                 extra = Mathf.Max(extra, 0.75f * Pocket(u, 0.88f, 0.14f));      // Finish area (both sides)
+                if (u > 1f)
+                {
+                    float extension = Mathf.Max(1f, cl.Length - env.originalProfileLength);
+                    float v = (s - env.originalProfileLength) / extension;
+                    extra = Mathf.Max(extra, side > 0f ? Pocket(v, 0.40f, 0.18f) : Pocket(v, 0.66f, 0.15f));
+                    extra = Mathf.Max(extra, 0.75f * Pocket(v, 0.93f, 0.13f));
+                }
                 return baseW + env.terrainExtraWidth * extra;
             }
 
@@ -558,6 +670,9 @@ namespace OmTouk.WorldEditor
                 // 1) Subdivide coarse cells near the river and banks; keep flat outer cells coarse.
                 var split = new bool[nx, nz];
                 float halfDiag = coarse * 0.7071f;
+                float widestBank = env.landHeight / Mathf.Tan(
+                    Mathf.Max(20f, env.bankSlopeAngle - env.bankSlopeVariation) * Mathf.Deg2Rad);
+                float toe = env.riverbedDepth * widestBank / (2f * env.landHeight);
                 for (int cj = 0; cj < nz; cj++)
                 {
                     for (int ci = 0; ci < nx; ci++)
@@ -567,7 +682,9 @@ namespace OmTouk.WorldEditor
                         float hw = HalfWidthAt(env, s, cl.Length);
                         float bw = BankWidthAt(env, s, side);
                         float eEst = Mathf.Max(dc - hw, Mathf.Max(-s, s - cl.Length));
-                        split[ci, cj] = eEst - halfDiag < bw + env.fineBandWidth;
+                        // Entirely flat submerged cells can keep the coarse grid.
+                        bool flatBed = eEst + halfDiag + env.shorelineVariation < -toe - 2f;
+                        split[ci, cj] = !flatBed && eEst - halfDiag < bw + env.fineBandWidth;
                     }
                 }
 

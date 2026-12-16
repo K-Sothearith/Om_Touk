@@ -182,11 +182,9 @@ MonoBehaviour:
   controlEnabled: 1
   allowResetHotkey: 1
   baseCruiseSpeed: 3.2
-  minBrakeSpeed: 1.2
   maxSpeed: 10.5
   accelerationRate: 10
   decelerationRate: 3.5
-  brakeDeceleration: 7.5
   boostDecayRate: 1.65
   turnSpeedBleed: 0.75
   adaptSpeedToHullScale: 1
@@ -215,32 +213,8 @@ MonoBehaviour:
   goodBoostImpulse: 2.2
   missBoostImpulse: 0.75
   minPaddleCooldown: 0.22
-  maxStamina: 100
-  perfectStaminaCost: 10
-  goodStaminaCost: 8
-  missStaminaCost: 4
-  staminaRegenRate: 22
-  staminaRegenDelay: 0.85
-  exhaustionRecoveryThreshold: 20
-  minCollisionImpactSpeed: 0.8
-  collisionPenaltyCooldown: 0.45
-  rockSpeedFactor: 0.4
-  rockPenaltyDuration: 1.1
-  rockDeflectSpeed: 2.6
-  logSpeedFactor: 0.55
-  logPenaltyDuration: 0.85
-  logDeflectSpeed: 2
-  boatSpeedFactor: 0.72
-  boatPenaltyDuration: 0.55
-  boatDeflectSpeed: 1.6
-  bankSpeedFactor: 0.78
-  bankPenaltyDuration: 0.4
-  bankDeflectSpeed: 1.2
-  collisionStaminaPenalty: 8
-  maxCollisionYawDeg: 180
   showDebugHud: 1
   steerAction: {fileID: 0}
   paddleAction: {fileID: 0}
-  brakeAction: {fileID: 0}
   resetAction: {fileID: 0}
   pauseAction: {fileID: 0}

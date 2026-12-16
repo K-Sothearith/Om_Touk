@@ -8,7 +8,7 @@ namespace OmTouk.Gameplay
     {
         [Header("Target")]
         [SerializeField] Transform target = null;
-
+        
         [Header("Shared Boat Technical Specification")]
         [SerializeField] Vector3 followOffset = new Vector3(0f, 3.2f, -5.5f);
         [SerializeField] Vector3 lookTargetOffset = new Vector3(0f, 0.6f, 0.7f);
