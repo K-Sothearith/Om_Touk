@@ -37,6 +37,8 @@ namespace OmTouk.WorldEditor
                 {
                     Undo.RecordObject(env.riverSpline, "Reset river spline");
                     RiverEnvironmentGenerator.CreateDefaultSpline(env.riverSpline);
+                    if (env.originalProfileLength > 0f)
+                        RiverEnvironmentGenerator.AppendCourseExtension(env.riverSpline);
                     RiverEnvironmentGenerator.Generate(env);
                 }
             }

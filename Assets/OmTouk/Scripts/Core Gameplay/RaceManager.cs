@@ -1,0 +1,504 @@
+using System;
+using Unity.Mathematics;
+using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.Splines;
+using OmTouk.World;
+
+namespace OmTouk.Gameplay
+{
+    public enum RaceState
+    {
+        PreRace,
+        Countdown,
+        Racing,
+        Paused,
+        Finished
+    }
+
+    public class RaceManager : MonoBehaviour
+    {
+        [Header("Scene Links")]
+        public Player_controller playerBoat;
+        public BoatFollowCamera followCamera;
+        public FinishLine finishLine;
+        public RaceCountdownFinishUI raceUi;
+        public RiverEnvironment riverEnvironment;
+
+        [Header("Race Settings")]
+        [Min(1f)] public float countdownDuration = 3f;
+        [Min(0.1f)] public float goDisplayDuration = 0.85f;
+        public bool autoStartOnPlay = true;
+
+        float _countdownTimer;
+        int _lastStep = -1;
+        float _goBannerTimer;
+        float _finishedRealtime = -10f;
+        bool _isResettingBoat;
+        int _lastResetFrame = -1;
+
+        bool _hasSplineMetrics;
+        float _splineLength;
+        float _startStationMeters;
+        float _finishStationMeters;
+        float _courseDistanceMeters = 4085f;
+
+        public RaceState CurrentState { get; private set; } = RaceState.PreRace;
+        public float CountdownRemaining => _countdownTimer;
+        public int CurrentCountdownStep => CurrentState == RaceState.Countdown
+            ? Mathf.Clamp(Mathf.CeilToInt(_countdownTimer), 1, Mathf.CeilToInt(countdownDuration))
+            : 0;
+        public bool IsShowingGoBanner => CurrentState == RaceState.Racing && _goBannerTimer > 0f;
+        public float ElapsedTime { get; private set; }
+        public float CompletionTime { get; private set; }
+        public float BestTime { get; private set; }
+        public int AttemptNumber { get; private set; } = 1;
+
+        public float CourseLengthMeters => _courseDistanceMeters;
+        public float DistanceCoveredMeters { get; private set; }
+        public float RemainingDistanceMeters => Mathf.Max(0f, _courseDistanceMeters - DistanceCoveredMeters);
+        public float RaceProgress { get; private set; }
+
+        public event Action<RaceState> OnStateChanged;
+        public event Action<int, bool> OnCountdownChanged;
+        public event Action<float> OnTimerUpdated;
+        public event Action<float, float, float> OnProgressUpdated;
+        public event Action<float, float, bool> OnRaceFinished;
+        public event Action OnRaceReset;
+
+        void Awake()
+        {
+            FindMissingLinks();
+            CacheCourseSplineMetrics();
+
+            if (playerBoat != null)
+            {
+                playerBoat.OnBoatReset -= OnExternalBoatReset;
+                playerBoat.OnBoatReset += OnExternalBoatReset;
+                playerBoat.OnPausePressed -= OnPauseInput;
+                playerBoat.OnPausePressed += OnPauseInput;
+            }
+        }
+
+        void OnDestroy()
+        {
+            Time.timeScale = 1f;
+
+            if (playerBoat != null)
+            {
+                playerBoat.OnBoatReset -= OnExternalBoatReset;
+                playerBoat.OnPausePressed -= OnPauseInput;
+            }
+        }
+
+        void Start()
+        {
+            CacheCourseSplineMetrics();
+
+            if (autoStartOnPlay)
+            {
+                StartRace();
+            }
+            else
+            {
+                SetupReadyState();
+            }
+        }
+
+        void Update()
+        {
+            if (playerBoat == null)
+            {
+                Keyboard kb = Keyboard.current;
+                Gamepad pad = Gamepad.current;
+                bool escPressed = kb != null && kb.escapeKey.wasPressedThisFrame;
+                bool startPressed = pad != null && pad.startButton.wasPressedThisFrame;
+                if (escPressed || startPressed)
+                {
+                    OnPauseInput();
+                }
+            }
+
+            CheckRestartKeys();
+            UpdateRaceStep(Time.deltaTime);
+        }
+
+        // Starts the 3-2-1 countdown, hides overlays, and locks boat controls so the player cannot move early.
+        public void StartRace()
+        {
+            Time.timeScale = 1f;
+            FindMissingLinks();
+            CacheCourseSplineMetrics();
+            ResetBoatAndFinishGate();
+
+            ElapsedTime = 0f;
+            CompletionTime = 0f;
+            DistanceCoveredMeters = 0f;
+            RaceProgress = 0f;
+            _goBannerTimer = 0f;
+            _countdownTimer = countdownDuration;
+            _lastStep = Mathf.Max(1, Mathf.CeilToInt(countdownDuration));
+
+            SetState(RaceState.Countdown);
+            raceUi?.HideFinishPanel();
+            raceUi?.HidePausePanel();
+            RefreshUi();
+            OnCountdownChanged?.Invoke(_lastStep, false);
+            OnTimerUpdated?.Invoke(ElapsedTime);
+            OnProgressUpdated?.Invoke(RaceProgress, DistanceCoveredMeters, _courseDistanceMeters);
+        }
+
+        // Advances countdown or active racing timer and spline progress. Does not advance when Paused.
+        public void UpdateRaceStep(float dt)
+        {
+            if (dt <= 0f) return;
+
+            if (CurrentState == RaceState.Countdown)
+            {
+                _countdownTimer = Mathf.Max(0f, _countdownTimer - dt);
+
+                if (_countdownTimer <= 0f)
+                {
+                    StartRacing();
+                    return;
+                }
+
+                int step = CurrentCountdownStep;
+                if (step != _lastStep)
+                {
+                    _lastStep = step;
+                    OnCountdownChanged?.Invoke(step, false);
+                }
+
+                RefreshUi();
+            }
+            else if (CurrentState == RaceState.Racing)
+            {
+                ElapsedTime += dt;
+
+                if (_goBannerTimer > 0f)
+                {
+                    _goBannerTimer = Mathf.Max(0f, _goBannerTimer - dt);
+                    if (_goBannerTimer <= 0f)
+                    {
+                        OnCountdownChanged?.Invoke(0, false);
+                    }
+                }
+
+                UpdateRaceProgress();
+                OnTimerUpdated?.Invoke(ElapsedTime);
+                OnProgressUpdated?.Invoke(RaceProgress, DistanceCoveredMeters, _courseDistanceMeters);
+                RefreshUi();
+            }
+        }
+
+        public void PauseRace()
+        {
+            if (CurrentState != RaceState.Racing) return;
+
+            Time.timeScale = 0f;
+            if (playerBoat != null)
+            {
+                playerBoat.SetControlEnabled(false);
+            }
+
+            SetState(RaceState.Paused);
+            raceUi?.ShowPausePanel();
+            RefreshUi();
+        }
+
+        public void ResumeRace()
+        {
+            if (CurrentState != RaceState.Paused) return;
+
+            Time.timeScale = 1f;
+            raceUi?.HidePausePanel();
+            SetState(RaceState.Racing);
+
+            if (playerBoat != null)
+            {
+                playerBoat.SetControlEnabled(true);
+            }
+
+            RefreshUi();
+        }
+
+        public void TogglePause()
+        {
+            if (CurrentState == RaceState.Racing)
+            {
+                PauseRace();
+            }
+            else if (CurrentState == RaceState.Paused)
+            {
+                ResumeRace();
+            }
+        }
+
+        // Stops the race timer when the boat crosses the finish line, saves the actual finish time, locks controls, and opens the Finish Panel.
+        public void CompleteRace()
+        {
+            if (CurrentState != RaceState.Racing) return;
+
+            Time.timeScale = 1f;
+            CompletionTime = ElapsedTime;
+            DistanceCoveredMeters = _courseDistanceMeters;
+            RaceProgress = 1f;
+            _goBannerTimer = 0f;
+            _finishedRealtime = Time.unscaledTime;
+
+            bool isNewBest = BestTime <= 0f || CompletionTime < BestTime;
+            if (isNewBest)
+            {
+                BestTime = CompletionTime;
+            }
+
+            if (playerBoat != null)
+            {
+                playerBoat.SetControlEnabled(false);
+            }
+
+            SetState(RaceState.Finished);
+            OnProgressUpdated?.Invoke(RaceProgress, DistanceCoveredMeters, _courseDistanceMeters);
+            RefreshUi();
+            raceUi?.HidePausePanel();
+            raceUi?.ShowFinishPanel(CompletionTime, BestTime, isNewBest, AttemptNumber);
+            OnRaceFinished?.Invoke(CompletionTime, BestTime, isNewBest);
+        }
+
+        // Resets the whole race for a replay: restores timeScale, sends the boat back to start, resets timer/progress, re-arms finish trigger, and restarts countdown.
+        public void RestartRace()
+        {
+            if (_lastResetFrame == Time.frameCount && CurrentState == RaceState.Countdown && ElapsedTime <= 0f)
+            {
+                return;
+            }
+
+            _lastResetFrame = Time.frameCount;
+            Time.timeScale = 1f;
+            AttemptNumber++;
+            StartRace();
+            OnRaceReset?.Invoke();
+        }
+
+        // Turns raw seconds into a clean "MM:SS.ff" clock string (example: 00:12.35) for the HUD and Finish Panel.
+        public static string FormatRaceTime(float seconds)
+        {
+            float safe = Mathf.Max(0f, seconds);
+            int totalHundredths = Mathf.FloorToInt(safe * 100f + 0.0001f);
+            int minutes = totalHundredths / 6000;
+            int secs = (totalHundredths / 100) % 60;
+            int hundredths = totalHundredths % 100;
+            return $"{minutes:00}:{secs:00}.{hundredths:00}";
+        }
+
+        public void CacheCourseSplineMetrics()
+        {
+            _hasSplineMetrics = false;
+
+            if (riverEnvironment == null)
+            {
+                riverEnvironment = FindFirstObjectByType<RiverEnvironment>();
+            }
+
+            if (riverEnvironment == null || riverEnvironment.riverSpline == null || riverEnvironment.riverSpline.Splines.Count == 0)
+            {
+                return;
+            }
+
+            SplineContainer container = riverEnvironment.riverSpline;
+            Spline spline = container.Splines[0];
+            _splineLength = Mathf.Max(1f, spline.GetLength());
+
+            Vector3 startWorldPos = new Vector3(0f, 0f, 17f);
+            GameObject startArea = GameObject.Find("Start Area");
+            if (startArea != null)
+            {
+                startWorldPos = startArea.transform.position;
+            }
+            else if (playerBoat != null)
+            {
+                startWorldPos = playerBoat.transform.position;
+            }
+
+            Vector3 finishWorldPos = finishLine != null
+                ? finishLine.transform.position
+                : new Vector3(43f, 0f, 3803f);
+
+            _startStationMeters = ProjectWorldPointToSplineMeters(container, spline, _splineLength, startWorldPos);
+            _finishStationMeters = ProjectWorldPointToSplineMeters(container, spline, _splineLength, finishWorldPos);
+
+            if (_finishStationMeters <= _startStationMeters + 1f)
+            {
+                _startStationMeters = 0f;
+                _finishStationMeters = _splineLength;
+            }
+
+            _courseDistanceMeters = Mathf.Max(1f, _finishStationMeters - _startStationMeters);
+            _hasSplineMetrics = true;
+        }
+
+        public void UpdateRaceProgress()
+        {
+            if (CurrentState == RaceState.Finished)
+            {
+                DistanceCoveredMeters = _courseDistanceMeters;
+                RaceProgress = 1f;
+                return;
+            }
+
+            if (playerBoat == null)
+            {
+                return;
+            }
+
+            if (_hasSplineMetrics && riverEnvironment != null && riverEnvironment.riverSpline != null && riverEnvironment.riverSpline.Splines.Count > 0)
+            {
+                SplineContainer container = riverEnvironment.riverSpline;
+                Spline spline = container.Splines[0];
+                float stationMeters = ProjectWorldPointToSplineMeters(container, spline, _splineLength, playerBoat.transform.position);
+                float covered = Mathf.Clamp(stationMeters - _startStationMeters, 0f, _courseDistanceMeters);
+                DistanceCoveredMeters = covered;
+                RaceProgress = Mathf.Clamp01(covered / _courseDistanceMeters);
+            }
+            else if (finishLine != null)
+            {
+                float startZ = 17f;
+                float endZ = finishLine.transform.position.z;
+                float span = Mathf.Max(1f, endZ - startZ);
+                float covered = Mathf.Clamp(playerBoat.transform.position.z - startZ, 0f, span);
+                _courseDistanceMeters = span;
+                DistanceCoveredMeters = covered;
+                RaceProgress = Mathf.Clamp01(covered / span);
+            }
+        }
+
+        static float ProjectWorldPointToSplineMeters(SplineContainer container, Spline spline, float splineLength, Vector3 worldPos)
+        {
+            Vector3 localPos = container.transform.InverseTransformPoint(worldPos);
+            SplineUtility.GetNearestPoint(spline, (float3)localPos, out _, out float t, 12, 4);
+            float dist = spline.ConvertIndexUnit(t, PathIndexUnit.Normalized, PathIndexUnit.Distance);
+            return Mathf.Clamp(dist, 0f, splineLength);
+        }
+
+        void SetupReadyState()
+        {
+            Time.timeScale = 1f;
+            ResetBoatAndFinishGate();
+            ElapsedTime = 0f;
+            CompletionTime = 0f;
+            DistanceCoveredMeters = 0f;
+            RaceProgress = 0f;
+            _countdownTimer = countdownDuration;
+            _lastStep = 0;
+            _goBannerTimer = 0f;
+
+            SetState(RaceState.PreRace);
+            raceUi?.HideFinishPanel();
+            raceUi?.HidePausePanel();
+            RefreshUi();
+        }
+
+        void StartRacing()
+        {
+            _countdownTimer = 0f;
+            _lastStep = 0;
+            _goBannerTimer = goDisplayDuration;
+            ElapsedTime = 0f;
+            DistanceCoveredMeters = 0f;
+            RaceProgress = 0f;
+
+            SetState(RaceState.Racing);
+            if (playerBoat != null)
+            {
+                playerBoat.SetControlEnabled(true);
+            }
+
+            OnCountdownChanged?.Invoke(0, true);
+            RefreshUi();
+        }
+
+        void ResetBoatAndFinishGate()
+        {
+            finishLine?.ResetTrigger();
+
+            if (playerBoat != null)
+            {
+                _isResettingBoat = true;
+                try
+                {
+                    playerBoat.SetControlEnabled(false);
+                    playerBoat.ResetToStart();
+                }
+                finally
+                {
+                    _isResettingBoat = false;
+                }
+            }
+
+            followCamera?.SnapToTarget();
+        }
+
+        void CheckRestartKeys()
+        {
+            Keyboard kb = Keyboard.current;
+            if (kb != null && kb.rKey.wasPressedThisFrame)
+            {
+                if (_lastResetFrame != Time.frameCount)
+                {
+                    RestartRace();
+                }
+                return;
+            }
+
+            if (CurrentState == RaceState.Finished && Time.unscaledTime - _finishedRealtime >= 0.45f)
+            {
+                bool enterPressed = kb != null && (kb.enterKey.wasPressedThisFrame || kb.numpadEnterKey.wasPressedThisFrame);
+                Gamepad pad = Gamepad.current;
+                bool padPressed = pad != null && pad.buttonSouth.wasPressedThisFrame;
+
+                if (enterPressed || padPressed)
+                {
+                    RestartRace();
+                }
+            }
+        }
+
+        void OnPauseInput()
+        {
+            TogglePause();
+        }
+
+        void OnExternalBoatReset()
+        {
+            if (_isResettingBoat) return;
+            RestartRace();
+        }
+
+        void SetState(RaceState next)
+        {
+            if (CurrentState == next) return;
+            CurrentState = next;
+            OnStateChanged?.Invoke(next);
+        }
+
+        void RefreshUi()
+        {
+            if (raceUi == null) return;
+
+            raceUi.UpdateCountdownDisplay(CurrentState, CurrentCountdownStep, IsShowingGoBanner);
+            raceUi.UpdateTimerDisplay(CurrentState, CurrentState == RaceState.Finished ? CompletionTime : ElapsedTime, BestTime);
+            raceUi.UpdateProgressDisplay(RaceProgress, DistanceCoveredMeters, _courseDistanceMeters);
+            raceUi.UpdateInputHints(CurrentState);
+        }
+
+        void FindMissingLinks()
+        {
+            if (playerBoat == null) playerBoat = FindFirstObjectByType<Player_controller>();
+            if (followCamera == null) followCamera = FindFirstObjectByType<BoatFollowCamera>();
+            if (finishLine == null) finishLine = FindFirstObjectByType<FinishLine>();
+            if (raceUi == null) raceUi = FindFirstObjectByType<RaceCountdownFinishUI>();
+            if (riverEnvironment == null) riverEnvironment = FindFirstObjectByType<RiverEnvironment>();
+        }
+    }
+}
