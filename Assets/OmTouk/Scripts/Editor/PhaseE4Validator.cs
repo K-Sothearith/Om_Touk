@@ -143,7 +143,33 @@ namespace OmTouk.GameplayEditor
                 $"finishPos={finishLine.transform.position}");
 
             var esModule = eventSystem.GetComponent<InputSystemUIInputModule>();
-            Check("InputSystemUIInputModule present", esModule != null, esModule != null ? "ok" : "missing");
+            Check("EventSystem input is configured",
+                esModule != null && esModule.isActiveAndEnabled && esModule.actionsAsset != null,
+                esModule != null && esModule.actionsAsset != null ? "actions assigned" : "missing module or actions");
+
+            var finishTrigger = finishLine.GetComponent<BoxCollider>();
+            Check("Saved race and HUD references are complete",
+                raceManager.playerBoat == boat && raceManager.followCamera == cam &&
+                raceManager.finishLine == finishLine && raceManager.raceUi == raceUi && raceManager.riverEnvironment == env &&
+                finishLine.raceManager == raceManager && finishLine.targetBoat == boat &&
+                finishTrigger != null && finishTrigger.enabled && finishTrigger.isTrigger &&
+                raceUi.raceManager == raceManager && raceUi.playerBoat == boat &&
+                raceUi.countdownNumberText != null && raceUi.timerClockText != null &&
+                raceUi.progressPercentText != null && raceUi.speedValueText != null &&
+                raceUi.finishTimeValueText != null && raceUi.pausePanelRoot != null &&
+                raceUi.RestartButton != null && raceUi.ResumeButton != null && raceUi.pauseRestartButton != null,
+                "manager, boat, camera, spline, finish trigger, HUD and buttons");
+            int canvasCount = UnityEngine.Object.FindObjectsByType<Canvas>(FindObjectsInactive.Include, FindObjectsSortMode.None).Length;
+            SerializedProperty debugHud = new SerializedObject(boat).FindProperty("showDebugHud");
+            Check("Unified HUD is the only gameplay canvas",
+                canvasCount == 1 && debugHud != null && !debugHud.boolValue,
+                $"canvases={canvasCount}, debugHud={debugHud?.boolValue}");
+
+            if (!ok)
+            {
+                WriteResultAndMaybeExit(resultPath, sb.ToString(), false, batch);
+                return;
+            }
 
             // Write pre-play header and enter Play Mode
             string dir = Path.GetDirectoryName(resultPath);
@@ -262,6 +288,8 @@ namespace OmTouk.GameplayEditor
             }
 
             _virtualPad = InputSystem.AddDevice<Gamepad>();
+            int finishEvents = 0;
+            rm.OnRaceFinished += (_, _, _) => finishEvents++;
 
             // 1. Verify countdown locks boat
             Vector3 spawnPos = boat.transform.position;
@@ -312,6 +340,7 @@ namespace OmTouk.GameplayEditor
             int cruiseSamplesCount = 0;
             bool passedOldFinish890 = false;
             bool pauseTested = false;
+            bool activeHudMatchesRace = false;
             bool old890DidNotFinish = true;
             float maxCamDist = 0f;
             int maxPaddleStreakCooldown = 0;
@@ -329,15 +358,25 @@ namespace OmTouk.GameplayEditor
                 if (!pauseTested && rm.RaceProgress >= 0.15f)
                 {
                     pauseTested = true;
+                    ui.UpdateBoatTelemetry();
+                    activeHudMatchesRace = rm.ElapsedTime > 0f &&
+                        ui.TimerDisplayText == RaceManager.FormatRaceTime(rm.ElapsedTime) &&
+                        ui.ProgressDisplayText == $"{Mathf.RoundToInt(rm.RaceProgress * 100f)}%" &&
+                        ui.SpeedDisplayText == $"{Mathf.Max(0f, boat.ForwardSpeed):F1} m/s";
                     float prePauseTime = rm.ElapsedTime;
-                    rm.PauseRace();
+                    InputSystem.QueueStateEvent(_virtualPad, new GamepadState().WithButton(GamepadButton.Start));
+                    yield return null;
+                    QueuePadInput(0f, false);
                     yield return new WaitForSecondsRealtime(0.35f);
                     bool pausedStateOk = rm.CurrentState == RaceState.Paused
                         && Time.timeScale == 0f
                         && !boat.ControlEnabled
                         && ui.IsPausePanelVisible
-                        && Mathf.Abs(rm.ElapsedTime - prePauseTime) < 0.001f;
-                    rm.ResumeRace();
+                        && Mathf.Abs(rm.ElapsedTime - prePauseTime) < 0.15f;
+                    float pausedTime = rm.ElapsedTime;
+                    yield return new WaitForSecondsRealtime(0.15f);
+                    pausedStateOk &= Mathf.Abs(rm.ElapsedTime - pausedTime) < 0.001f;
+                    ui.ResumeButton.onClick.Invoke();
                     Time.timeScale = 3f;
                     bool resumedOk = rm.CurrentState == RaceState.Racing
                         && boat.ControlEnabled
@@ -394,8 +433,10 @@ namespace OmTouk.GameplayEditor
             Time.timeScale = 1f;
 
             Check("Full course completed to FinishLine",
-                rm.CurrentState == RaceState.Finished && finishLine.HasTriggered && !boat.ControlEnabled,
-                $"state={rm.CurrentState}, finishTriggered={finishLine.HasTriggered}, simTime={rm.CompletionTime:F2}s, boatPos={boat.transform.position}");
+                rm.CurrentState == RaceState.Finished && finishLine.HasTriggered && !boat.ControlEnabled && finishEvents == 1,
+                $"state={rm.CurrentState}, finishTriggered={finishLine.HasTriggered}, finishEvents={finishEvents}, simTime={rm.CompletionTime:F2}s, boatPos={boat.transform.position}");
+            Check("Active HUD reflects live timer, spline progress and boat speed",
+                activeHudMatchesRace, $"HUD matched the manager and controller at 15% progress={activeHudMatchesRace}");
 
             Check("HUD Finish Panel shows completion time and progress 100%",
                 ui.IsFinishPanelVisible
@@ -436,35 +477,12 @@ namespace OmTouk.GameplayEditor
                 yield return null;
             }
 
-            // Test physical obstacle contacts (Rock, Log, Mangrove) + recovery
+            // Approach each hazard from the open channel and steer along the bank after contact.
             GameObject obstaclesRoot = GameObject.Find("Obstacles");
-            if (obstaclesRoot != null)
-            {
-                foreach (string groupName in new[] { "Rocks", "Logs", "Mangroves" })
-                {
-                    Transform grp = obstaclesRoot.transform.Find(groupName);
-                    Collider targetCol = grp != null ? grp.GetComponentInChildren<Collider>() : null;
-                    if (targetCol == null) continue;
-
-                    Vector3 targetPos = targetCol.bounds.center;
-                    Vector3 approachStart = new Vector3(targetPos.x, 0f, targetPos.z - 16f);
-                    Quaternion look = Quaternion.LookRotation(new Vector3(0f, 0f, 1f), Vector3.up);
-                    boat.transform.SetPositionAndRotation(approachStart, look);
-                    boat.Body.position = approachStart;
-                    boat.Body.rotation = look;
-                    boat.Body.linearVelocity = boat.transform.forward * 25f;
-                    boat.Body.angularVelocity = Vector3.zero;
-                    QueuePadInput(0f, true);
-                    yield return new WaitForSeconds(0.9f);
-                    QueuePadInput(0f, false);
-
-                    bool waterlineOk = Mathf.Abs(boat.transform.position.y) < 0.05f;
-                    bool movingOk = boat.ForwardSpeed > 1f;
-                    Check($"Obstacle collision & recovery ({groupName}: {targetCol.name})",
-                        waterlineOk && movingOk && rm.CurrentState == RaceState.Racing,
-                        $"boatY={boat.transform.position.y:F4}, speed={boat.ForwardSpeed:F2} m/s");
-                }
-            }
+            var contactProbe = boat.gameObject.AddComponent<PhaseE4ContactProbe>();
+            yield return CheckObstacle(boat, rm, container, spline, obstaclesRoot, contactProbe, "Rocks/River Rock 16");
+            yield return CheckObstacle(boat, rm, container, spline, obstaclesRoot, contactProbe, "Logs/Floating Log 06");
+            yield return CheckObstacle(boat, rm, container, spline, obstaclesRoot, contactProbe, "Mangroves/Eastern Wetland/Mangrove 01");
 
             // Test riverbank physical collision & recovery
             Vector3 bankStart = new Vector3(10f, 0f, 40f);
@@ -480,8 +498,9 @@ namespace OmTouk.GameplayEditor
                 bankWaterlineOk,
                 $"pos={boat.transform.position}, speed={boat.ForwardSpeed:F2} m/s");
 
-            // Mid-race restart
-            rm.RestartRace();
+            // Restart the active attempt from the pause menu.
+            rm.PauseRace();
+            ui.pauseRestartButton.onClick.Invoke();
             yield return null;
             Time.timeScale = 1f;
             Check("Restart during active race resets cleanly",
@@ -498,12 +517,89 @@ namespace OmTouk.GameplayEditor
             Finish();
         }
 
-        void QueuePadInput(float steerX, bool southPressed)
+        IEnumerator CheckObstacle(Player_controller boat, RaceManager raceManager, SplineContainer container,
+            Spline spline, GameObject obstaclesRoot, PhaseE4ContactProbe probe, string path)
+        {
+            Transform obstacle = obstaclesRoot != null ? obstaclesRoot.transform.Find(path) : null;
+            if (obstacle == null)
+            {
+                Check($"Obstacle contact and recovery ({path})", false, "test obstacle missing");
+                yield break;
+            }
+
+            Vector3 localObstacle = container.transform.InverseTransformPoint(obstacle.position);
+            SplineUtility.GetNearestPoint(spline, (float3)localObstacle, out float3 nearest, out float station, 12, 4);
+            Vector3 channel = container.transform.TransformPoint((Vector3)nearest);
+            Vector3 downstream = container.transform.TransformDirection((Vector3)SplineUtility.EvaluateTangent(spline, station));
+            downstream.y = 0f;
+
+            // For a mangrove, aim at the root nearest the channel rather than the trunk against the bank.
+            Vector3 target = obstacle.position;
+            float closest = float.PositiveInfinity;
+            foreach (Collider collider in obstacle.GetComponentsInChildren<Collider>())
+            {
+                Vector3 center = collider.bounds.center;
+                float distance = (center - channel).sqrMagnitude;
+                if (distance >= closest) continue;
+                closest = distance;
+                target = center;
+            }
+            target.y = 0f;
+            Vector3 approach = target - channel;
+            approach.y = 0f;
+            approach.Normalize();
+            Vector3 start = target - approach * 14f;
+            Quaternion rotation = Quaternion.LookRotation(approach);
+            boat.transform.SetPositionAndRotation(start, rotation);
+            boat.Body.position = start;
+            boat.Body.rotation = rotation;
+            boat.Body.angularVelocity = Vector3.zero;
+            Physics.SyncTransforms();
+            boat.Body.linearVelocity = approach * 47f;
+
+            probe.Target = obstacle;
+            probe.Hit = null;
+            QueuePadInput(0f, false);
+            float remaining = 1.5f;
+            while (probe.Hit == null && remaining > 0f)
+            {
+                yield return new WaitForFixedUpdate();
+                remaining -= Time.fixedDeltaTime;
+            }
+            bool contacted = probe.Hit != null;
+
+            if (contacted)
+            {
+                Vector3 recoveryTarget = channel + downstream.normalized * 18f;
+                float recoverRemaining = 3.5f;
+                while (recoverRemaining > 0f)
+                {
+                    Vector3 toChannel = recoveryTarget - boat.Body.position;
+                    toChannel.y = 0f;
+                    float angle = Vector3.SignedAngle(boat.transform.forward, toChannel, Vector3.up);
+                    QueuePadInput(Mathf.Clamp(angle / 20f, -1f, 1f), false, Mathf.Abs(angle) > 35f);
+                    yield return new WaitForFixedUpdate();
+                    recoverRemaining -= Time.fixedDeltaTime;
+                    if (Vector3.Distance(boat.Body.position, probe.ImpactPosition) > 8f && boat.ForwardSpeed > 5f)
+                        break;
+                }
+            }
+
+            QueuePadInput(0f, false);
+            float separation = contacted ? Vector3.Distance(boat.Body.position, probe.ImpactPosition) : 0f;
+            Check($"Obstacle contact and recovery ({obstacle.name})",
+                contacted && separation > 8f && boat.ForwardSpeed > 5f &&
+                Mathf.Abs(boat.transform.position.y) < 0.05f && raceManager.CurrentState == RaceState.Racing,
+                $"contact={(contacted ? probe.Hit.name : "none")}, separation={separation:F2} m, speed={boat.ForwardSpeed:F2} m/s");
+        }
+
+        void QueuePadInput(float steerX, bool southPressed, bool brake = false)
         {
             if (_virtualPad == null) return;
             var state = new GamepadState
             {
                 leftStick = new Vector2(steerX, 0f),
+                leftTrigger = brake ? 1f : 0f,
                 buttons = southPressed ? (uint)(1 << (int)GamepadButton.South) : 0u
             };
             InputSystem.QueueStateEvent(_virtualPad, state);
@@ -516,4 +612,19 @@ namespace OmTouk.GameplayEditor
             Destroy(gameObject);
         }
     }
+
+    internal sealed class PhaseE4ContactProbe : MonoBehaviour
+    {
+        public Transform Target;
+        public Collider Hit;
+        public Vector3 ImpactPosition;
+
+        void OnCollisionEnter(Collision collision)
+        {
+            if (Hit != null || Target == null || !collision.collider.transform.IsChildOf(Target)) return;
+            Hit = collision.collider;
+            ImpactPosition = transform.position;
+        }
+    }
+
 }
