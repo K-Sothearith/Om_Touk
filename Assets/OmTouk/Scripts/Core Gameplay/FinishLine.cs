@@ -48,10 +48,11 @@ namespace OmTouk.Gameplay
             Player_controller expected = targetBoat != null ? targetBoat : raceManager.playerBoat;
             if (expected != null && hitBoat != expected) return false;
 
-            _hasTriggered = true;
             raceManager.CompleteRace();
-            return true;
+            return _hasTriggered;
         }
+
+        internal void MarkPlayerFinished() => _hasTriggered = true;
 
         // Clears the triggered lock so the finish line works again after clicking Restart.
         public void ResetTrigger()

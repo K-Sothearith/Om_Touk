@@ -17,7 +17,7 @@ namespace OmTouk.Gameplay
         Finished
     }
 
-    public class RaceManager : MonoBehaviour
+    public partial class RaceManager : MonoBehaviour
     {
         [Header("Scene Links")]
         public Player_controller playerBoat;
@@ -32,6 +32,8 @@ namespace OmTouk.Gameplay
 
         const float StartingLaneSpacing = 6f;
 
+        readonly AiPersonality[] _personalities =
+            { AiPersonality.Aggressive, AiPersonality.Balanced, AiPersonality.Technical };
         readonly AiBoatController[] _opponents = new AiBoatController[3];
         readonly SplineContainer[] _routePool = new SplineContainer[5];
 
@@ -142,6 +144,7 @@ namespace OmTouk.Gameplay
             CacheCourseSplineMetrics();
             ResetBoatAndFinishGate();
             ResetOpponents();
+            InitializeRacers();
 
             ElapsedTime = 0f;
             CompletionTime = 0f;
@@ -214,6 +217,9 @@ namespace OmTouk.Gameplay
                 playerBoat.SetControlEnabled(false);
             }
 
+            foreach (RacerProgress racer in _racers)
+                racer.StuckSeconds = 0f;
+            _recoveryTick = 0f;
             SetState(RaceState.Paused);
             raceUi?.ShowPausePanel();
             RefreshUi();
@@ -250,7 +256,10 @@ namespace OmTouk.Gameplay
         // Stops the race timer when the boat crosses the finish line, saves the actual finish time, locks controls, and opens the Finish Panel.
         public void CompleteRace()
         {
-            if (CurrentState != RaceState.Racing) return;
+            RacerProgress racer = playerBoat != null ? FindRacer(playerBoat.Body) : null;
+            if (!CanFinish(racer)) return;
+            MarkFinished(racer);
+            finishLine?.MarkPlayerFinished();
 
             Time.timeScale = 1f;
             CompletionTime = ElapsedTime;
@@ -432,7 +441,7 @@ namespace OmTouk.Gameplay
 
         void ResetOpponents()
         {
-            if (opponentPrefab == null || playerBoat == null) return;
+            if (!Application.isPlaying || opponentPrefab == null || playerBoat == null) return;
             if (opponentRoutes == null || opponentRoutes.Length != _routePool.Length)
             {
                 Debug.LogError("AI opponents need five configured racing routes.", this);
@@ -458,6 +467,13 @@ namespace OmTouk.Gameplay
                 (_routePool[i], _routePool[selected]) = (_routePool[selected], _routePool[i]);
             }
 
+            // Draw personalities independently from the lane-sorted route draw.
+            for (int i = _personalities.Length - 1; i > 0; i--)
+            {
+                int selected = UnityEngine.Random.Range(0, i + 1);
+                (_personalities[i], _personalities[selected]) = (_personalities[selected], _personalities[i]);
+            }
+
             Rigidbody playerBody = playerBoat.Body;
             Quaternion rotation = playerBody.rotation;
             Vector3 laneRight = rotation * Vector3.right;
@@ -471,21 +487,22 @@ namespace OmTouk.Gameplay
                 if (_opponents[i] == null)
                 {
                     _opponents[i] = Instantiate(opponentPrefab, transform);
-                    _opponents[i].name = $"AI Opponent {i + 1}";
                 }
 
                 // The player occupies the second slot from the port side.
                 int laneOffset = i == 0 ? -1 : i;
                 Vector3 start = playerBody.position + laneRight * (laneOffset * StartingLaneSpacing);
-                _opponents[i].ResetForRace(this, i + 1, _routePool[i], start, rotation);
+                _opponents[i].ResetForRace(this, i + 1, _routePool[i], start, rotation, _personalities[i]);
             }
         }
 
         internal void FinishOpponent(AiBoatController opponent)
         {
-            if (CurrentState != RaceState.Racing || opponent.HasFinished
-                || Array.IndexOf(_opponents, opponent) < 0) return;
+            if (opponent == null || !opponent.TryGetComponent(out Player_controller boat)) return;
+            RacerProgress racer = FindRacer(boat.Body);
+            if (!CanFinish(racer) || racer.Opponent != opponent) return;
 
+            MarkFinished(racer);
             opponent.Finish(ElapsedTime);
             OnOpponentFinished?.Invoke(opponent);
         }

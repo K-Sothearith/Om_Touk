@@ -366,8 +366,8 @@ namespace OmTouk.GameplayEditor
             raceUi.BuildUiIfNeeded();
 
             raceManager.CacheCourseSplineMetrics();
-            Check("Course distance ~4,085 m along spline",
-                raceManager.CourseLengthMeters > 4050f && raceManager.CourseLengthMeters < 4120f,
+            Check("Course distance ~6,537 m along spline",
+                raceManager.CourseLengthMeters > 6500f && raceManager.CourseLengthMeters < 6600f,
                 $"courseLength={raceManager.CourseLengthMeters:F2} m");
 
             // 1. Countdown matches state
@@ -417,20 +417,14 @@ namespace OmTouk.GameplayEditor
                 pausedOk && resumedOk,
                 $"pausedOk={pausedOk}, resumedOk={resumedOk}, elapsed={raceManager.ElapsedTime:F2}");
 
-            // 4. Finish displays actual time
-            raceManager.UpdateRaceStep(10.45f);
-            bool firstTrigger = finishLine.CheckBoatFinish(boatCollider);
-            bool duplicateTrigger = finishLine.CheckBoatFinish(boatCollider);
-            Check("FinishLine triggers once and enters Finished state",
-                firstTrigger && !duplicateTrigger
-                && raceManager.CurrentState == RaceState.Finished
-                && !playerBoat.ControlEnabled
-                && Mathf.Abs(raceManager.CompletionTime - 12.35f) < 0.01f
-                && Mathf.Abs(raceManager.RaceProgress - 1f) < 0.001f,
-                $"first={firstTrigger}, duplicate={duplicateTrigger}, state={raceManager.CurrentState}, completion={raceManager.CompletionTime:F3}s");
+            // The physical gate sequence and results are exercised by the Play Mode validator.
+            bool checkpointLayoutReady = raceManager.Checkpoints != null && raceManager.Checkpoints.Count == 5;
+            Check("Five checkpoints configured and skipped checkpoints reject finish",
+                checkpointLayoutReady && !finishLine.CheckBoatFinish(boatCollider)
+                && !finishLine.HasTriggered && raceManager.CurrentState == RaceState.Racing,
+                $"checkpoints={raceManager.Checkpoints?.Count ?? 0}, finish={finishLine.HasTriggered}");
 
-            // 5. Replay resets correctly
-            raceUi.RestartButton.onClick.Invoke();
+            raceManager.RestartRace();
             float distFromStart = Vector3.Distance(playerBoat.transform.position, startPos);
             Check("Replay resets state, timer, progress, boat pose, finish trigger, and UI",
                 raceManager.CurrentState == RaceState.Countdown

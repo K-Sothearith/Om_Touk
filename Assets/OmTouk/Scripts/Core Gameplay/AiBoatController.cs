@@ -1,5 +1,7 @@
+using Unity.Mathematics;
 using UnityEngine;
 using UnityEngine.Splines;
+using UnityEngine.Serialization;
 
 namespace OmTouk.Gameplay
 {
@@ -7,7 +9,17 @@ namespace OmTouk.Gameplay
     [RequireComponent(typeof(Player_controller))]
     public sealed class AiBoatController : MonoBehaviour
     {
-        [SerializeField, Min(1f)] float cruiseSpeed = 7.8f;
+        [Header("Personality Profiles")]
+        [SerializeField] AiRacingProfile aggressive = new AiRacingProfile(
+            25.48f, 28.78f, 1.22f, 1.15f, 1.05f, 1.38f, 3.3f, 1.25f, 6.5f);
+        [SerializeField] AiRacingProfile balanced = new AiRacingProfile(
+            23.66f, 23.66f, 1f, 1f, 1f, 1f);
+        [SerializeField] AiRacingProfile technical = new AiRacingProfile(
+            23.01f, 23.01f, 0.94f, 1.18f, 1.25f, 0.8f);
+
+        [Header("Shared Navigation")]
+        [FormerlySerializedAs("cruiseSpeed")]
+        [SerializeField, Min(1f)] float recoveryCruiseSpeed = 17.4f;
         [SerializeField, Min(4f)] float lookAheadMeters = 14f;
         [SerializeField, Min(0.5f)] float stallSeconds = 2f;
         [SerializeField, Min(0.1f)] float probeRadius = 1.2f;
@@ -35,17 +47,33 @@ namespace OmTouk.Gameplay
         Vector3 _escapeHeading;
         Vector3 _contactNormal;
         Vector3 _overlapDirection;
+        float _burstRemaining;
+        float _burstCooldown;
+
+        public AiPersonality Personality { get; private set; } = AiPersonality.Balanced;
+        public bool IsBursting => _race != null && _race.CurrentState == RaceState.Racing && _burstRemaining > 0f;
+        internal bool ApplyPersonalityHandling { get; private set; }
+        internal AiRacingProfile Profile => Personality switch
+        {
+            AiPersonality.Aggressive => aggressive,
+            AiPersonality.Technical => technical,
+            _ => balanced
+        };
 
         public int RacerId { get; private set; }
         public SplineContainer Route => assignedRoute;
         public bool HasFinished { get; private set; }
         public float FinishTime { get; private set; }
 
-        internal void ResetForRace(RaceManager race, int racerId, SplineContainer route, Vector3 start, Quaternion rotation)
+        internal void ResetForRace(RaceManager race, int racerId, SplineContainer route, Vector3 start, Quaternion rotation,
+            AiPersonality personality)
         {
             _boat = GetComponent<Player_controller>();
             _race = race;
             RacerId = racerId;
+            Personality = personality;
+            gameObject.name = $"AI Opponent {RacerId} ({Personality})";
+            ResetBurst();
             HasFinished = false;
             FinishTime = 0f;
             _station = _bestStation = _stallTime = _recoveryTime = _backUpTime = _separationTime = 0f;
@@ -78,14 +106,17 @@ namespace OmTouk.Gameplay
             if (HasFinished) return;
             HasFinished = true;
             FinishTime = elapsedTime;
+            ResetBurst();
         }
 
         internal void GetDriveCommand(float dt, out float steer, out float speed, out Vector3 separationForce)
         {
             steer = speed = 0f;
             separationForce = Vector3.zero;
+            ApplyPersonalityHandling = false;
             if (!isActiveAndEnabled || _race == null || _race.CurrentState != RaceState.Racing || HasFinished) return;
 
+            _burstCooldown = Mathf.Max(0f, _burstCooldown - dt);
             Rigidbody body = _boat.Body;
             Vector3 position = body.position;
             Vector3 forward = body.rotation * Vector3.forward;
@@ -105,11 +136,16 @@ namespace OmTouk.Gameplay
                 float outwardSpeed = Vector3.Dot(body.linearVelocity, overlapDirection);
                 separationForce = overlapDirection * (Mathf.Clamp(4f - outwardSpeed, 0f, 4f) * 10f);
                 _recoveryTime = _backUpTime = _separationTime = 0f;
+                _burstRemaining = 0f;
                 return;
             }
 
             float remaining = (_samples.Length - 1) * _sampleStep - _station;
-            if (remaining < 1f && Flatten(_samples[^1] - position).sqrMagnitude < 4f) return;
+            if (remaining < 1f && Flatten(_samples[^1] - position).sqrMagnitude < 4f)
+            {
+                _burstRemaining = 0f;
+                return;
+            }
 
             if (_station > _bestStation + 1.5f)
             {
@@ -170,6 +206,7 @@ namespace OmTouk.Gameplay
 
             if (_backUpTime > 0f && Clearance(position, -forward, out _) > 5.5f)
             {
+                _burstRemaining = 0f;
                 speed = -1.8f;
                 return;
             }
@@ -180,16 +217,51 @@ namespace OmTouk.Gameplay
             float headingError = Vector3.SignedAngle(forward, desired, Vector3.up);
             steer = Mathf.Clamp(headingError / 32f, -1f, 1f);
             float turn = Mathf.Max(Mathf.Abs(headingError), bend);
-            speed = cruiseSpeed * (1f - Mathf.InverseLerp(8f, 80f, turn));
-            if (recovering)
+            if (recovering || boatAhead)
             {
-                speed = Mathf.Min(speed, cruiseSpeed * (_separationTime > 0f ? 0.2f : 0.5f));
+                _burstRemaining = 0f;
+                speed = recoveryCruiseSpeed * (1f - Mathf.InverseLerp(8f, 80f, turn));
+                if (recovering)
+                    speed = Mathf.Min(speed, recoveryCruiseSpeed * (_separationTime > 0f ? 0.2f : 0.5f));
+                else
+                    speed *= Mathf.InverseLerp(5f, probeDistance, clearance);
+                return;
             }
-            else if (boatAhead)
+
+            ApplyPersonalityHandling = true;
+            AiRacingProfile profile = Profile;
+            float cornerFactor = 1f - Mathf.InverseLerp(8f, 80f, turn * profile.cornerCaution);
+            speed = profile.cruiseSpeed * cornerFactor + UpdateBurst(dt, profile, turn, position, desired, routeForward);
+        }
+
+        float UpdateBurst(float dt, AiRacingProfile profile, float turn, Vector3 position, Vector3 desired, Vector3 routeForward)
+        {
+            if (profile.burstSpeed <= 0f || profile.burstDuration <= 0f) return 0f;
+
+            _burstRemaining = Mathf.Max(0f, _burstRemaining - dt);
+            if (_burstRemaining <= 0f && _burstCooldown > 0f) return 0f;
+
+            Vector3 preview = Flatten(PointAt(_station + 65f) - PointAt(_station + 35f));
+            const float burstProbe = 35f;
+            if (turn > 7f || Vector3.Angle(routeForward, preview) > 8f
+                || Clearance(position, desired, out _, burstProbe) < burstProbe)
             {
-                // Yield before close contact. If traffic stops, the watchdog looks for a way around.
-                speed *= Mathf.InverseLerp(5f, probeDistance, clearance);
+                _burstRemaining = 0f;
+                return 0f;
             }
+
+            if (_burstRemaining <= 0f)
+            {
+                _burstRemaining = profile.burstDuration;
+                _burstCooldown = profile.burstDuration + profile.burstCooldown;
+            }
+            return profile.burstSpeed;
+        }
+
+        void ResetBurst()
+        {
+            _burstRemaining = 0f;
+            _burstCooldown = Profile.burstCooldown;
         }
 
         void OnCollisionStay(Collision collision)
@@ -228,11 +300,29 @@ namespace OmTouk.Gameplay
             _contactNormal += horizontal.normalized;
         }
 
-        void TrackStation(Vector3 position)
+        internal float RecoveryLaneOffset(Vector3 center, Vector3 right)
+        {
+            Vector3 localCenter = Route.transform.InverseTransformPoint(center);
+            SplineUtility.GetNearestPoint(Route.Spline, (float3)localCenter, out float3 nearest, out _, 8, 3);
+            return Vector3.Dot(Route.transform.TransformPoint((Vector3)nearest) - center, right);
+        }
+
+        internal void ResynchronizeAfterRecovery(Vector3 position)
+        {
+            ResetBurst();
+            TrackStation(position, searchWholeRoute: true);
+            _bestStation = _station;
+            _stallTime = _recoveryTime = _backUpTime = _separationTime = 0f;
+            _contactNormal = _overlapDirection = _escapeHeading = _separationDirection = Vector3.zero;
+        }
+
+        void TrackStation(Vector3 position, bool searchWholeRoute = false)
         {
             int current = Mathf.FloorToInt(_station / _sampleStep);
             float nearest = float.PositiveInfinity;
-            for (int i = Mathf.Max(0, current - 5); i < Mathf.Min(_samples.Length - 1, current + 8); i++)
+            int first = searchWholeRoute ? 0 : Mathf.Max(0, current - 5);
+            int last = searchWholeRoute ? _samples.Length - 1 : Mathf.Min(_samples.Length - 1, current + 8);
+            for (int i = first; i < last; i++)
             {
                 Vector3 segment = Flatten(_samples[i + 1] - _samples[i]);
                 Vector3 offset = Flatten(position - _samples[i]);
@@ -251,13 +341,14 @@ namespace OmTouk.Gameplay
             return Vector3.Lerp(_samples[i], _samples[i + 1], sample - i);
         }
 
-        float Clearance(Vector3 position, Vector3 direction, out Rigidbody blocker)
+        float Clearance(Vector3 position, Vector3 direction, out Rigidbody blocker, float distance = 0f)
         {
             // A shallow sweep at the waterline avoids picking up the riverbed.
             Vector3 origin = position + Vector3.up * (probeRadius - 0.3f);
-            int count = Physics.SphereCastNonAlloc(origin, probeRadius, direction, _hits, probeDistance,
+            float range = distance > 0f ? distance : probeDistance;
+            int count = Physics.SphereCastNonAlloc(origin, probeRadius, direction, _hits, range,
                 Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
-            float clearance = probeDistance;
+            float clearance = range;
             blocker = null;
             for (int i = 0; i < count; i++)
             {

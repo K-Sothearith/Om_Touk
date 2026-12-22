@@ -2,6 +2,7 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Text;
 using Unity.Mathematics;
 using UnityEditor;
@@ -290,6 +291,15 @@ namespace OmTouk.GameplayEditor
             _virtualPad = InputSystem.AddDevice<Gamepad>();
             int finishEvents = 0;
             rm.OnRaceFinished += (_, _, _) => finishEvents++;
+            var playerCheckpoints = new List<int>();
+            rm.OnCheckpointReached += racer =>
+            {
+                if (racer.Boat == boat) playerCheckpoints.Add(racer.LastCheckpointIndex);
+            };
+            Check("Four racers start at CP-0 with unique identities",
+                rm.Racers.Count == 4 && rm.Racers.All(racer => racer.LastCheckpointIndex == 0)
+                && rm.Racers.Select(racer => racer.RacerId).Distinct().Count() == 4,
+                $"racers={rm.Racers.Count}");
 
             // 1. Verify countdown locks boat
             Vector3 spawnPos = boat.transform.position;
@@ -432,6 +442,9 @@ namespace OmTouk.GameplayEditor
             boat.OnPaddleEvaluated -= OnPaddle;
             Time.timeScale = 1f;
 
+            Check("Player physically reaches four downstream gates in order",
+                playerCheckpoints.SequenceEqual(new[] { 1, 2, 3, 4 }),
+                $"crossings={string.Join(",", playerCheckpoints)}");
             Check("Full course completed to FinishLine",
                 rm.CurrentState == RaceState.Finished && finishLine.HasTriggered && !boat.ControlEnabled && finishEvents == 1,
                 $"state={rm.CurrentState}, finishTriggered={finishLine.HasTriggered}, finishEvents={finishEvents}, simTime={rm.CompletionTime:F2}s, boatPos={boat.transform.position}");
@@ -458,6 +471,7 @@ namespace OmTouk.GameplayEditor
             ui.RestartButton.onClick.Invoke();
             yield return null;
             bool resetAfterFinishOk = rm.CurrentState == RaceState.Countdown
+                && rm.Racers.Count == 4 && rm.Racers.All(racer => racer.LastCheckpointIndex == 0 && !racer.HasFinished)
                 && rm.AttemptNumber == 2
                 && Mathf.Abs(rm.ElapsedTime) < 0.001f
                 && Mathf.Abs(rm.RaceProgress) < 0.001f
