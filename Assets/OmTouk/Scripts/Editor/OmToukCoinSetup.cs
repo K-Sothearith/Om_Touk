@@ -12,14 +12,13 @@ using OmTouk.World;
 
 namespace OmTouk.GameplayEditor
 {
+    [InitializeOnLoad]
     public static class OmToukCoinSetup
     {
         const string ScenePath = "Assets/Scenes/OmTouk.unity";
-        const string CoinModelFolder = "Assets/OmTouk/Models/Coin";
-        const string CoinMeshPath = CoinModelFolder + "/OmTouk_PlaceholderCoin.asset";
+        const string ImportedCoinPrefabPath = "Assets/PolyOne/Free Rewards/Prefabs/SM_Rewards_Coin.prefab";
+        const string ImportedCoinMeshGuid = "a66af4faef8fb5b4db8d1e4042fba983";
         const string MaterialFolder = "Assets/OmTouk/Materials";
-        const string CoinGoldMatPath = MaterialFolder + "/OmTouk_CoinGold.mat";
-        const string CoinInnerMatPath = MaterialFolder + "/OmTouk_CoinGoldInner.mat";
         const string UiFolder = "Assets/OmTouk/UI";
         const string CoinIconPath = UiFolder + "/OmTouk_CoinIcon.png";
         const string PrefabFolder = "Assets/OmTouk/Prefabs";
@@ -29,6 +28,34 @@ namespace OmTouk.GameplayEditor
         const int CoinsPerCluster = 3;
         const float CoinSpacingMeters = 18f;
         const float HeightAboveWater = 1.35f;
+
+        static OmToukCoinSetup()
+        {
+            EditorApplication.delayCall += AutoApplyImportedCoinIfNeeded;
+        }
+
+        static void AutoApplyImportedCoinIfNeeded()
+        {
+            if (Application.isBatchMode || EditorApplication.isPlayingOrWillChangePlaymode) return;
+
+            GameObject existingPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(CoinPrefabPath);
+            GameObject importedCoin = AssetDatabase.LoadAssetAtPath<GameObject>(ImportedCoinPrefabPath);
+            if (existingPrefab == null || importedCoin == null) return;
+
+            // Skip if OmTouk_Coin.prefab already uses SM_Rewards_Coin.
+            MeshFilter[] filters = existingPrefab.GetComponentsInChildren<MeshFilter>(true);
+            for (int i = 0; i < filters.Length; i++)
+            {
+                if (filters[i] == null || filters[i].sharedMesh == null) continue;
+                string meshPath = AssetDatabase.GetAssetPath(filters[i].sharedMesh);
+                if (AssetDatabase.AssetPathToGUID(meshPath) == ImportedCoinMeshGuid)
+                {
+                    return;
+                }
+            }
+
+            SwapVisualAsset(importedCoin);
+        }
 
         [MenuItem("Om Touk/Coins/Setup Coins & HUD In Scene")]
         public static void SetupInSceneMenu()
@@ -45,22 +72,26 @@ namespace OmTouk.GameplayEditor
             EditorApplication.Exit(ok ? 0 : 1);
         }
 
-        [MenuItem("Om Touk/Coins/Swap Visual With Selected Asset")]
-        public static void SwapCoinVisualMenu()
+        [MenuItem("Om Touk/Coins/Apply Imported Coin (SM_Rewards_Coin)")]
+        public static void ApplyImportedCoinMenu()
         {
-            GameObject selected = Selection.activeGameObject;
-            if (selected == null)
+            SwapByPath(ImportedCoinPrefabPath);
+        }
+
+        static void SwapByPath(string prefabPath)
+        {
+            GameObject asset = AssetDatabase.LoadAssetAtPath<GameObject>(prefabPath);
+            if (asset == null)
             {
-                Debug.LogWarning("[OmTouk] Select a coin prefab or FBX model in the Project window first.");
+                Debug.LogError("[OmTouk] Could not find asset at: " + prefabPath);
                 return;
             }
 
-            if (!AssetDatabase.Contains(selected))
-            {
-                Debug.LogWarning("[OmTouk] Selected object must be a Project asset (prefab or model).");
-                return;
-            }
+            SwapVisualAsset(asset);
+        }
 
+        static void SwapVisualAsset(GameObject sourceAsset)
+        {
             GameObject prefabRoot = PrefabUtility.LoadPrefabContents(CoinPrefabPath);
             if (prefabRoot == null)
             {
@@ -76,23 +107,29 @@ namespace OmTouk.GameplayEditor
                     Object.DestroyImmediate(oldVisual.gameObject);
                 }
 
-                GameObject newVisual = PrefabUtility.InstantiatePrefab(selected, prefabRoot.transform) as GameObject;
-                if (newVisual == null)
+                GameObject visualPivot = new GameObject("CoinVisual");
+                visualPivot.transform.SetParent(prefabRoot.transform, false);
+                visualPivot.transform.localPosition = Vector3.zero;
+                visualPivot.transform.localRotation = Quaternion.identity;
+
+                GameObject model = PrefabUtility.InstantiatePrefab(sourceAsset, visualPivot.transform) as GameObject;
+                if (model == null)
                 {
-                    newVisual = Object.Instantiate(selected, prefabRoot.transform);
+                    model = Object.Instantiate(sourceAsset, visualPivot.transform);
                 }
 
-                newVisual.name = "CoinVisual";
-                newVisual.transform.localPosition = Vector3.zero;
-                newVisual.transform.localRotation = Quaternion.identity;
+                model.name = "CoinMesh";
+                model.transform.localPosition = Vector3.zero;
+                model.transform.localRotation = Quaternion.identity;
+                model.transform.localScale = Vector3.one;
 
-                Collider[] visualColliders = newVisual.GetComponentsInChildren<Collider>(true);
+                Collider[] visualColliders = model.GetComponentsInChildren<Collider>(true);
                 for (int i = 0; i < visualColliders.Length; i++)
                 {
                     Object.DestroyImmediate(visualColliders[i]);
                 }
 
-                NormalizeVisualSize(newVisual, targetDiameter: 1.7f);
+                OrientCenterAndScaleVisual(visualPivot, model, targetDiameter: 1.7f);
 
                 CoinCollectible collectible = prefabRoot.GetComponent<CoinCollectible>();
                 if (collectible != null)
@@ -101,13 +138,14 @@ namespace OmTouk.GameplayEditor
                     SerializedProperty visProp = so.FindProperty("visualTransform");
                     if (visProp != null)
                     {
-                        visProp.objectReferenceValue = newVisual.transform;
+                        visProp.objectReferenceValue = visualPivot.transform;
                         so.ApplyModifiedPropertiesWithoutUndo();
                     }
                 }
 
                 PrefabUtility.SaveAsPrefabAsset(prefabRoot, CoinPrefabPath);
-                Debug.Log($"[OmTouk] Swapped coin visual in {CoinPrefabPath} to '{selected.name}'.");
+                AssetDatabase.SaveAssets();
+                Debug.Log($"[OmTouk] Swapped coin visual in {CoinPrefabPath} to '{sourceAsset.name}'.");
             }
             finally
             {
@@ -128,20 +166,16 @@ namespace OmTouk.GameplayEditor
 
         public static bool SetupScene()
         {
-            EnsureFolder(CoinModelFolder);
             EnsureFolder(MaterialFolder);
             EnsureFolder(UiFolder);
             EnsureFolder(PrefabFolder);
 
             Sprite coinIcon = CreateOrLoadCoinIconSprite(CoinIconPath);
-            Material goldMat = GetOrCreateGoldMaterial(CoinGoldMatPath, new Color(1.0f, 0.78f, 0.16f), 0.85f, 0.72f);
-            Material innerMat = GetOrCreateGoldMaterial(CoinInnerMatPath, new Color(0.90f, 0.60f, 0.08f), 0.88f, 0.62f);
-            Mesh coinMesh = CreateOrLoadPlaceholderCoinMesh(CoinMeshPath);
-            GameObject coinPrefab = CreateOrUpdateCoinPrefab(coinMesh, goldMat, innerMat);
+            GameObject coinPrefab = CreateOrUpdateCoinPrefab();
 
             if (coinIcon == null || coinPrefab == null)
             {
-                Debug.LogError("[OmTouk] Failed to generate coin icon or prefab.");
+                Debug.LogError("[OmTouk] Failed to load coin icon or prefab.");
                 return false;
             }
 
@@ -271,8 +305,9 @@ namespace OmTouk.GameplayEditor
                 finishDist = splineLength;
             }
 
-            float minDist = startDist + 75f;
-            float maxDist = finishDist - 140f;
+            float halfClusterSpan = (CoinsPerCluster - 1) * 0.5f * CoinSpacingMeters;
+            float minDist = startDist + 75f + halfClusterSpan;
+            float maxDist = finishDist - 140f - halfClusterSpan;
             float waterY = riverEnv.waterLevel;
 
             List<Vector3> obstaclePositions = CollectObstaclePositions();
@@ -287,7 +322,7 @@ namespace OmTouk.GameplayEditor
 
                 for (int k = 0; k < CoinsPerCluster; k++)
                 {
-                    float d = Mathf.Clamp(clusterBaseDist + (k - 1) * CoinSpacingMeters, minDist, maxDist);
+                    float d = clusterBaseDist + (k - (CoinsPerCluster - 1) * 0.5f) * CoinSpacingMeters;
                     float normT = spline.ConvertIndexUnit(d, PathIndexUnit.Distance, PathIndexUnit.Normalized);
                     spline.Evaluate(normT, out float3 localP, out float3 localTan, out _);
 
@@ -373,8 +408,22 @@ namespace OmTouk.GameplayEditor
             return Mathf.Clamp(dist, 0f, splineLength);
         }
 
-        static GameObject CreateOrUpdateCoinPrefab(Mesh coinMesh, Material goldMat, Material innerMat)
+        static GameObject CreateOrUpdateCoinPrefab()
         {
+            GameObject existing = AssetDatabase.LoadAssetAtPath<GameObject>(CoinPrefabPath);
+            if (existing != null)
+            {
+                AutoApplyImportedCoinIfNeeded();
+                return AssetDatabase.LoadAssetAtPath<GameObject>(CoinPrefabPath);
+            }
+
+            GameObject importedCoin = AssetDatabase.LoadAssetAtPath<GameObject>(ImportedCoinPrefabPath);
+            if (importedCoin == null)
+            {
+                Debug.LogError("[OmTouk] Imported coin prefab not found: " + ImportedCoinPrefabPath);
+                return null;
+            }
+
             GameObject root = new GameObject("OmTouk_Coin");
 
             SphereCollider trigger = root.AddComponent<SphereCollider>();
@@ -382,20 +431,27 @@ namespace OmTouk.GameplayEditor
             trigger.center = new Vector3(0f, -0.25f, 0f);
             trigger.radius = 2.0f;
 
-            GameObject visual = new GameObject("CoinVisual");
-            visual.transform.SetParent(root.transform, false);
+            GameObject visualPivot = new GameObject("CoinVisual");
+            visualPivot.transform.SetParent(root.transform, false);
 
-            MeshFilter mf = visual.AddComponent<MeshFilter>();
-            mf.sharedMesh = coinMesh;
+            GameObject model = PrefabUtility.InstantiatePrefab(importedCoin, visualPivot.transform) as GameObject;
+            if (model == null)
+            {
+                model = Object.Instantiate(importedCoin, visualPivot.transform);
+            }
 
-            MeshRenderer mr = visual.AddComponent<MeshRenderer>();
-            mr.sharedMaterials = new[] { goldMat, innerMat };
-            mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On;
-            mr.receiveShadows = true;
+            model.name = "CoinMesh";
+            Collider[] visualColliders = model.GetComponentsInChildren<Collider>(true);
+            for (int i = 0; i < visualColliders.Length; i++)
+            {
+                Object.DestroyImmediate(visualColliders[i]);
+            }
+
+            OrientCenterAndScaleVisual(visualPivot, model, targetDiameter: 1.7f);
 
             CoinCollectible collectible = root.AddComponent<CoinCollectible>();
             SerializedObject so = new SerializedObject(collectible);
-            so.FindProperty("visualTransform").objectReferenceValue = visual.transform;
+            so.FindProperty("visualTransform").objectReferenceValue = visualPivot.transform;
             so.ApplyModifiedPropertiesWithoutUndo();
 
             GameObject saved = PrefabUtility.SaveAsPrefabAsset(root, CoinPrefabPath);
@@ -403,20 +459,33 @@ namespace OmTouk.GameplayEditor
             return saved;
         }
 
-        static void NormalizeVisualSize(GameObject visual, float targetDiameter)
+        static void OrientCenterAndScaleVisual(GameObject visualPivot, GameObject model, float targetDiameter)
         {
-            Renderer[] renderers = visual.GetComponentsInChildren<Renderer>(true);
+            Renderer[] renderers = model.GetComponentsInChildren<Renderer>(true);
             if (renderers.Length == 0) return;
 
             Bounds b = renderers[0].bounds;
             for (int i = 1; i < renderers.Length; i++) b.Encapsulate(renderers[i].bounds);
 
+            // Stand flat horizontal coin meshes upright so they face forward and spin cleanly.
+            if (b.size.y < b.size.x * 0.7f && b.size.y < b.size.z * 0.7f)
+            {
+                model.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
+                b = renderers[0].bounds;
+                for (int i = 1; i < renderers.Length; i++) b.Encapsulate(renderers[i].bounds);
+            }
+
             float maxDim = Mathf.Max(b.size.x, Mathf.Max(b.size.y, b.size.z));
             if (maxDim > 0.0001f)
             {
                 float s = targetDiameter / maxDim;
-                visual.transform.localScale = Vector3.one * s;
+                visualPivot.transform.localScale = Vector3.one * s;
             }
+
+            b = renderers[0].bounds;
+            for (int i = 1; i < renderers.Length; i++) b.Encapsulate(renderers[i].bounds);
+            Vector3 worldOffset = visualPivot.transform.position - b.center;
+            model.transform.position += worldOffset;
         }
 
         static Mesh CreateOrLoadPlaceholderCoinMesh(string assetPath)
@@ -623,17 +692,26 @@ namespace OmTouk.GameplayEditor
             int invalidTriggers = 0;
             int submergedCoins = 0;
             int missingRenderers = 0;
+            int overlappingPairs = 0;
             for (int i = 0; i < coins.Length; i++)
             {
                 Collider col = coins[i].GetComponent<Collider>();
                 if (col == null || !col.isTrigger) invalidTriggers++;
                 if (coins[i].transform.position.y <= riverEnv.waterLevel + 0.5f) submergedCoins++;
                 if (coins[i].GetComponentInChildren<Renderer>(true) == null) missingRenderers++;
+
+                for (int j = i + 1; j < coins.Length; j++)
+                {
+                    if (Vector3.Distance(coins[i].transform.position, coins[j].transform.position) < 4f)
+                    {
+                        overlappingPairs++;
+                    }
+                }
             }
 
-            Check("All coins have trigger colliders, renderers, and sit above water",
-                coins.Length >= 30 && invalidTriggers == 0 && submergedCoins == 0 && missingRenderers == 0,
-                $"count={coins.Length}, invalidTriggers={invalidTriggers}, submerged={submergedCoins}, missingRenderers={missingRenderers}");
+            Check("All coins have trigger colliders, renderers, sit above water, and do not overlap",
+                coins.Length >= 30 && invalidTriggers == 0 && submergedCoins == 0 && missingRenderers == 0 && overlappingPairs == 0,
+                $"count={coins.Length}, invalidTriggers={invalidTriggers}, submerged={submergedCoins}, missingRenderers={missingRenderers}, overlappingPairs={overlappingPairs}");
 
             raceManager.StartRace();
             coinManager.ResetCoins();
