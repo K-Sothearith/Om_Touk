@@ -439,6 +439,13 @@ namespace OmTouk.Gameplay
             _goBannerTimer = 0f;
 
             SetState(RaceState.PreRace);
+            if (followCamera != null && playerBoat != null)
+            {
+                // Center the menu camera across all 4 starting lanes (player occupies slot 2 of 4).
+                Vector3 laneRight = playerBoat.transform.rotation * Vector3.right;
+                Vector3 menuCenter = playerBoat.transform.position + laneRight * (StartingLaneSpacing * 0.5f);
+                followCamera.SetMenuFocus(menuCenter, playerBoat.transform.eulerAngles.y);
+            }
             raceUi?.HideAllOverlays();
             raceUi?.SetGameplayHudVisible(false);
             raceUi?.ShowMainMenuPanel();
@@ -550,6 +557,7 @@ namespace OmTouk.Gameplay
                 }
             }
 
+            followCamera?.ClearMenuFocus();
             followCamera?.SnapToTarget();
         }
 

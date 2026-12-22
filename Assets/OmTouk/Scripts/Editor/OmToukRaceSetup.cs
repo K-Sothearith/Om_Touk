@@ -56,6 +56,11 @@ namespace OmTouk.GameplayEditor
                 || raceUi.timerPanelRoot == null
                 || raceUi.progressPanelRoot == null
                 || raceUi.mainMenuPanelRoot == null
+                || raceUi.mainMenuPanelRoot.transform.Find("MainMenuCard") != null
+                || raceUi.mainMenuPanelRoot.transform.Find("MainMenuContent") == null
+                || raceUi.mainMenuPanelRoot.transform.Find("MainMenuContent/MainMenuDivider") == null
+                || raceUi.mainMenuPanelRoot.transform.Find("MainMenuContent/MainMenuDivider").GetComponent<RectTransform>().anchorMin.y < 0.60f
+                || Mathf.Abs(raceUi.playButton.GetComponent<RectTransform>().anchorMin.y - 0.510f) > 0.005f
                 || raceUi.howToPlayPanelRoot == null
                 || raceUi.playButton == null
                 || raceUi.howToPlayButton == null
@@ -63,11 +68,15 @@ namespace OmTouk.GameplayEditor
                 || raceUi.howToPlayBackButton == null
                 || raceUi.howToPlayPlayButton == null
                 || raceUi.pausePanelRoot == null
+                || raceUi.pausePanelRoot.transform.Find("PauseCard") != null
+                || raceUi.pausePanelRoot.transform.Find("PauseContent") == null
                 || raceUi.resumeButton == null
                 || raceUi.pauseRestartButton == null
                 || raceUi.pauseHowToPlayButton == null
                 || raceUi.pauseMainMenuButton == null
                 || raceUi.finishMainMenuButton == null
+                || (raceUi.finishPanelRoot != null && raceUi.finishPanelRoot.transform.Find("FinishCard") != null)
+                || (raceUi.finishPanelRoot != null && raceUi.finishPanelRoot.transform.Find("FinishContent") == null)
                 || raceUi.howToPlayPanelRoot.transform.Find("HowToPlayCard/Ctrl_Paddle/KeyBadge/KeyText")?.GetComponent<Text>()?.text != "SPACE"
                 || raceUi.howToPlayPanelRoot.transform.Find("HowToPlayCard/Ctrl_Pause/KeyBadge/KeyText")?.GetComponent<Text>()?.text != "ESC"
                 || raceUi.inputHintsRow.Find("Hint_Steer/Keycap_A or <") == null
