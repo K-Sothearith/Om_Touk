@@ -26,8 +26,10 @@ namespace OmTouk.Gameplay
         [Header("Links & Sprites")]
         public RaceManager raceManager;
         public Player_controller playerBoat;
+        public CoinManager coinManager;
         public Sprite panelFillSprite;
         public Sprite panelBorderSprite;
+        public Sprite coinIconSprite;
 
         [Header("Countdown Elements")]
         public GameObject countdownRoot;
@@ -53,6 +55,12 @@ namespace OmTouk.Gameplay
         public RectTransform beatTrackRect;
         public RectTransform beatMarkerRect;
         public Text rhythmFeedbackText;
+
+        [Header("Coin Counter Elements")]
+        public GameObject coinPanelRoot;
+        public Image coinIconImage;
+        public RectTransform coinIconRect;
+        public Text coinCountText;
 
         [Header("Bottom Input Hints")]
         public GameObject inputHintsRoot;
@@ -80,10 +88,13 @@ namespace OmTouk.Gameplay
         static Font s_DefaultFont;
         static Sprite s_FallbackFill;
         static Sprite s_FallbackBorder;
+        static Sprite s_FallbackCoinIcon;
 
         int _lastAnimatedStep = -99;
         RaceState _lastHintState = (RaceState)(-1);
         float _popTimer;
+        float _coinPopTimer;
+        int _lastCoinCount = -1;
         float _gradeTimer;
         PaddleGrade _recentGrade = PaddleGrade.None;
         int _recentCombo;
@@ -95,6 +106,8 @@ namespace OmTouk.Gameplay
         public string TimerDisplayText => timerClockText != null ? timerClockText.text : string.Empty;
         public string ProgressDisplayText => progressPercentText != null ? progressPercentText.text : string.Empty;
         public string SpeedDisplayText => speedValueText != null ? speedValueText.text : string.Empty;
+        public string CoinDisplayText => coinCountText != null ? coinCountText.text : string.Empty;
+        public bool IsCoinPanelVisible => coinPanelRoot != null && coinPanelRoot.activeSelf;
         public string FinishCompletionTimeText => finishTimeValueText != null ? finishTimeValueText.text : string.Empty;
         public string FinishBestTimeText => finishBestValueText != null ? finishBestValueText.text : string.Empty;
         public string ActiveInputHintsText => _activeHintSummary;
@@ -110,6 +123,7 @@ namespace OmTouk.Gameplay
             if (playerBoat == null) playerBoat = raceManager != null && raceManager.playerBoat != null
                 ? raceManager.playerBoat
                 : FindFirstObjectByType<Player_controller>();
+            if (coinManager == null) coinManager = FindFirstObjectByType<CoinManager>();
 
             BuildUiIfNeeded();
             HookButtons();
@@ -118,11 +132,13 @@ namespace OmTouk.Gameplay
         void OnEnable()
         {
             SubscribeBoatEvents();
+            SubscribeCoinEvents();
         }
 
         void OnDisable()
         {
             UnsubscribeBoatEvents();
+            UnsubscribeCoinEvents();
         }
 
         void Update()
@@ -136,6 +152,17 @@ namespace OmTouk.Gameplay
             else if (countdownBadgeRect != null)
             {
                 countdownBadgeRect.localScale = Vector3.one;
+            }
+
+            if (_coinPopTimer > 0f && coinIconRect != null)
+            {
+                _coinPopTimer = Mathf.Max(0f, _coinPopTimer - Time.unscaledDeltaTime);
+                float t = _coinPopTimer / 0.22f;
+                coinIconRect.localScale = Vector3.one * (1f + 0.28f * t * t);
+            }
+            else if (coinIconRect != null)
+            {
+                coinIconRect.localScale = Vector3.one;
             }
 
             if (_gradeTimer > 0f)
@@ -239,6 +266,24 @@ namespace OmTouk.Gameplay
             {
                 progressDistanceText.text = $"{safeCovered:N0} / {safeTotal:N0} m";
             }
+        }
+
+        public void UpdateCoinDisplay(int collected, int total)
+        {
+            BuildUiIfNeeded();
+
+            int safeCollected = Mathf.Max(0, collected);
+            if (coinCountText != null)
+            {
+                coinCountText.text = safeCollected.ToString("00");
+            }
+
+            if (_lastCoinCount >= 0 && safeCollected > _lastCoinCount)
+            {
+                _coinPopTimer = 0.22f;
+            }
+
+            _lastCoinCount = safeCollected;
         }
 
         public void UpdateBoatTelemetry()
@@ -428,6 +473,8 @@ namespace OmTouk.Gameplay
                 && finishPanelRoot != null
                 && pausePanelRoot != null
                 && telemetryPanelRoot != null
+                && coinPanelRoot != null
+                && coinCountText != null
                 && progressPanelRoot != null
                 && timerClockText != null
                 && restartButton != null
@@ -471,6 +518,7 @@ namespace OmTouk.Gameplay
                 }
 
                 CreateTelemetryBox(rootRect);
+                CreateCoinBox(rootRect);
                 CreateTimerBox(rootRect);
                 CreateProgressBox(rootRect);
                 CreateCountdownBox(rootRect);
@@ -499,6 +547,20 @@ namespace OmTouk.Gameplay
             if (playerBoat == null) return;
             playerBoat.OnPaddleEvaluated -= OnPaddleEvaluated;
             playerBoat.OnBoatReset -= OnBoatReset;
+        }
+
+        void SubscribeCoinEvents()
+        {
+            if (coinManager == null) coinManager = FindFirstObjectByType<CoinManager>();
+            if (coinManager == null) return;
+            coinManager.OnCoinsChanged -= UpdateCoinDisplay;
+            coinManager.OnCoinsChanged += UpdateCoinDisplay;
+        }
+
+        void UnsubscribeCoinEvents()
+        {
+            if (coinManager == null) return;
+            coinManager.OnCoinsChanged -= UpdateCoinDisplay;
         }
 
         void OnPaddleEvaluated(PaddleGrade grade, int combo)
@@ -596,6 +658,38 @@ namespace OmTouk.Gameplay
             beatMarkerRect = CreateSolidBox("BeatMarker", beatTrack, TextWhite,
                 new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
                 Vector2.zero, new Vector2(10f, 18f));
+        }
+
+        void CreateCoinBox(RectTransform parent)
+        {
+            RectTransform box = CreateBox("CoinCounterPanel", parent,
+                new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f),
+                new Vector2(28f, -180f), new Vector2(284f, 62f), PanelBg, GoldColor);
+            coinPanelRoot = box.gameObject;
+
+            GameObject iconGo = new GameObject("CoinIcon", typeof(RectTransform), typeof(Image));
+            iconGo.transform.SetParent(box, false);
+            RectTransform iconRect = iconGo.GetComponent<RectTransform>();
+            iconRect.anchorMin = new Vector2(0f, 0.5f);
+            iconRect.anchorMax = new Vector2(0f, 0.5f);
+            iconRect.pivot = new Vector2(0.5f, 0.5f);
+            iconRect.anchoredPosition = new Vector2(36f, 0f);
+            iconRect.sizeDelta = new Vector2(36f, 36f);
+            coinIconRect = iconRect;
+
+            Image iconImg = iconGo.GetComponent<Image>();
+            iconImg.sprite = GetCoinIconSprite();
+            iconImg.preserveAspect = true;
+            iconImg.raycastTarget = false;
+            coinIconImage = iconImg;
+
+            CreateText("CoinLabelText", box, "COINS", 13, FontStyle.Bold,
+                GoldColor, TextAnchor.MiddleLeft, new Vector2(0f, 0f), new Vector2(0.58f, 1f),
+                new Vector2(64f, 0f), Vector2.zero);
+
+            coinCountText = CreateText("CoinCountText", box, "00", 30, FontStyle.Bold,
+                TextWhite, TextAnchor.MiddleRight, new Vector2(0.54f, 0f), new Vector2(1f, 1f),
+                Vector2.zero, new Vector2(-18f, 0f));
         }
 
         void CreateTimerBox(RectTransform parent)
@@ -1093,6 +1187,83 @@ namespace OmTouk.Gameplay
             if (panelBorderSprite != null) return panelBorderSprite;
             if (s_FallbackBorder == null) s_FallbackBorder = BuildSprite(64, 14, filled: false);
             return s_FallbackBorder;
+        }
+
+        Sprite GetCoinIconSprite()
+        {
+            if (coinIconSprite != null) return coinIconSprite;
+            if (s_FallbackCoinIcon == null)
+            {
+                Texture2D tex = BuildCoinIconTexture(128);
+                s_FallbackCoinIcon = Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height), new Vector2(0.5f, 0.5f), 100f);
+            }
+            return s_FallbackCoinIcon;
+        }
+
+        public static Texture2D BuildCoinIconTexture(int size)
+        {
+            Texture2D tex = new Texture2D(size, size, TextureFormat.RGBA32, false)
+            {
+                wrapMode = TextureWrapMode.Clamp,
+                filterMode = FilterMode.Bilinear
+            };
+
+            float c = (size - 1) * 0.5f;
+            float outerR = size * 0.46f;
+            float rimR = size * 0.37f;
+            float emblemR = size * 0.20f;
+
+            Color rimOuter = new Color(0.82f, 0.54f, 0.08f, 1f);
+            Color rimLight = new Color(0.99f, 0.85f, 0.34f, 1f);
+            Color innerGold = new Color(0.94f, 0.72f, 0.16f, 1f);
+            Color innerHighlight = new Color(1.0f, 0.93f, 0.56f, 1f);
+            Color emblemCol = new Color(0.76f, 0.47f, 0.06f, 1f);
+
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    float dx = x - c;
+                    float dy = y - c;
+                    float d = Mathf.Sqrt(dx * dx + dy * dy);
+                    float alpha = Mathf.Clamp01(outerR - d + 0.75f);
+                    if (alpha <= 0.001f)
+                    {
+                        tex.SetPixel(x, y, Color.clear);
+                        continue;
+                    }
+
+                    float light = Mathf.Clamp01((dx * -0.45f + dy * 0.65f) / outerR * 0.5f + 0.5f);
+                    Color col;
+                    if (d > rimR)
+                    {
+                        col = Color.Lerp(rimOuter, rimLight, light);
+                    }
+                    else
+                    {
+                        float diamond = Mathf.Abs(dx) + Mathf.Abs(dy);
+                        if (diamond < emblemR && diamond > emblemR * 0.42f)
+                        {
+                            col = emblemCol;
+                        }
+                        else if (diamond <= emblemR * 0.42f)
+                        {
+                            col = Color.Lerp(innerGold, innerHighlight, light);
+                        }
+                        else
+                        {
+                            float shine = Mathf.Clamp01(1f - Mathf.Abs((dx + dy) / (outerR * 0.9f) + 0.12f) * 3.5f) * 0.35f;
+                            col = Color.Lerp(innerGold, innerHighlight, Mathf.Clamp01(light * 0.6f + shine));
+                        }
+                    }
+
+                    col.a = alpha;
+                    tex.SetPixel(x, y, col);
+                }
+            }
+
+            tex.Apply();
+            return tex;
         }
 
         static Sprite BuildSprite(int size, int radius, bool filled)
