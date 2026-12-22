@@ -251,6 +251,7 @@ GameObject:
   - component: {fileID: 644045978}
   - component: {fileID: 644045977}
   - component: {fileID: 644045979}
+  - component: {fileID: 644045980}
   m_Layer: 0
   m_Name: Demo_Camera
   m_TagString: MainCamera
@@ -92068,6 +92069,7 @@ GameObject:
   m_Component:
   - component: {fileID: 636794480}
   - component: {fileID: 636794479}
+  - component: {fileID: 636794481}
   m_Layer: 0
   m_Name: RaceManager
   m_TagString: Untagged
@@ -130418,6 +130420,35 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::OmTouk.Gameplay.RaceCheckpoint
   raceManager: {fileID: 636794479}
   index: 4
+--- !u!114 &636794481
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 636794478}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: af056a8f4b05840ed8a675bf3304bcb0, type: 3}
+  m_Name:
+  m_EditorClassIdentifier: Assembly-CSharp::OmTouk.Gameplay.RaceFeedback
+  paddleSplash: {fileID: 8300000, guid: bc579a2e9c49b4693ad63cf8b096a4c3, type: 3}
+  boatWaterLoop: {fileID: 8300000, guid: 621b7869a57384b2784c0e8d602ae337, type: 3}
+  stoneImpact: {fileID: 8300000, guid: 3941b9de92e1447d0b2bc94e25c6b963, type: 3}
+  woodAndBankImpact: {fileID: 8300000, guid: 5b1ad0d4a58c74b2699979efded53d10, type: 3}
+  countdownTap: {fileID: 8300000, guid: 99b2f0b3e61804da9b7d2b737c52fe82, type: 3}
+  raceGo: {fileID: 8300000, guid: 6d6b25e9822304a89a189ea2c4db10c8, type: 3}
+  raceFinish: {fileID: 8300000, guid: 9290f2e0785fc4b25bccb0e725a887fb, type: 3}
+  recoveryCue: {fileID: 8300000, guid: 8071accfe385f4bb3817d265dabc5004, type: 3}
+  splashMaterial: {fileID: 2100000, guid: 59043d7c0b92947d6922a1fd1e1c3260, type: 2}
+--- !u!81 &644045980
+AudioListener:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 644045975}
+  m_Enabled: 1
 --- !u!1660057539 &9223372036854775807
 SceneRoots:
   m_ObjectHideFlags: 0
