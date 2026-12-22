@@ -274,7 +274,7 @@ namespace OmTouk.GameplayEditor
             yield return null;
 
             RaceManager rm = FindFirstObjectByType<RaceManager>();
-            Player_controller boat = FindFirstObjectByType<Player_controller>();
+            Player_controller boat = rm != null ? rm.playerBoat : null;
             BoatFollowCamera cam = FindFirstObjectByType<BoatFollowCamera>();
             FinishLine finishLine = FindFirstObjectByType<FinishLine>();
             RaceCountdownFinishUI ui = FindFirstObjectByType<RaceCountdownFinishUI>();

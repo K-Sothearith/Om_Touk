@@ -93,6 +93,7 @@ namespace OmTouk.Gameplay
         [SerializeField] InputActionReference pauseAction = null;
 
         Rigidbody _rb;
+        AiBoatController _aiDriver;
         Collider[] _colliders;
         VisualChildRestPose[] _visualChildren;
 
@@ -134,6 +135,15 @@ namespace OmTouk.Gameplay
         public event Action<BoatHudData> OnHudUpdated;
         public event Action OnBoatReset;
 
+        internal static Player_controller FindPlayerBoat()
+        {
+            foreach (Player_controller boat in FindObjectsByType<Player_controller>(FindObjectsSortMode.None))
+            {
+                if (!boat.TryGetComponent<AiBoatController>(out _)) return boat;
+            }
+            return null;
+        }
+
         void Awake()
         {
             _rb = GetComponent<Rigidbody>();
@@ -157,6 +167,8 @@ namespace OmTouk.Gameplay
 
         void OnEnable()
         {
+            if (TryGetComponent(out _aiDriver)) return;
+
             steerAction?.action?.Enable();
             paddleAction?.action?.Enable();
             resetAction?.action?.Enable();
@@ -170,6 +182,8 @@ namespace OmTouk.Gameplay
 
         void Update()
         {
+            if (_aiDriver != null) return;
+
             if (WasPauseTriggeredThisFrame())
             {
                 OnPausePressed?.Invoke();
@@ -191,6 +205,15 @@ namespace OmTouk.Gameplay
             if (_lastGradeDisplayTimer > 0f)
             {
                 _lastGradeDisplayTimer = Mathf.Max(0f, _lastGradeDisplayTimer - dt);
+            }
+
+            if (_aiDriver != null)
+            {
+                _aiDriver.GetDriveCommand(dt, out float steer, out float speed, out Vector3 separationForce);
+                SteerInput = steer;
+                UpdateSteeringAndMotion(dt, speed);
+                if (separationForce != Vector3.zero) _rb.AddForce(separationForce, ForceMode.Acceleration);
+                return;
             }
 
             if (controlEnabled)
@@ -220,7 +243,7 @@ namespace OmTouk.Gameplay
 
         void OnCollisionStay(Collision collision)
         {
-            EnforceWaterlineStability();
+            if (_aiDriver == null) EnforceWaterlineStability();
         }
 
         public void ConfigurePhysicsBody()
@@ -554,7 +577,7 @@ namespace OmTouk.Gameplay
             return pad != null && pad.startButton.wasPressedThisFrame;
         }
 
-        void UpdateSteeringAndMotion(float dt)
+        void UpdateSteeringAndMotion(float dt, float? aiSpeed = null)
         {
             if (_rb == null) return;
 
@@ -568,7 +591,11 @@ namespace OmTouk.Gameplay
 
             _smoothedSteer = Mathf.MoveTowards(_smoothedSteer, SteerInput, steerResponsiveness * dt);
 
-            if (controlEnabled)
+            if (aiSpeed.HasValue)
+            {
+                TargetSpeed = Mathf.Clamp(aiSpeed.Value * scale, -scaledMax, scaledMax);
+            }
+            else if (controlEnabled)
             {
                 float turnDrag = turnSpeedBleed * Mathf.Abs(_smoothedSteer);
                 float totalBoostDecay = boostDecayRate + turnDrag;
@@ -682,7 +709,7 @@ namespace OmTouk.Gameplay
 
         void OnGUI()
         {
-            if (!showDebugHud) return;
+            if (_aiDriver != null || !showDebugHud) return;
 
             const float pad = 14f;
             const float width = 260f;
