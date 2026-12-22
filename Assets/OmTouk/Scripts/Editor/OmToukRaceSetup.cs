@@ -25,7 +25,7 @@ namespace OmTouk.GameplayEditor
         const string FinishRedMatPath = MaterialFolder + "/OmTouk_FinishRed.mat";
         const string FinishGoldMatPath = MaterialFolder + "/OmTouk_FinishGold.mat";
 
-        static readonly Vector3 AcceptedFinishPosition = new Vector3(43f, 0f, 3803f);
+        static readonly Vector3 AcceptedFinishPosition = new Vector3(68.8f, 0f, 6078.8f);
 
         static OmToukRaceSetup()
         {
@@ -393,12 +393,12 @@ namespace OmTouk.GameplayEditor
 
             raceManager.UpdateRaceStep(0.9f);
 
-            // 2. Spline progress check at midpoint vs old 890m finish
+            // 2. Spline progress check at the retired 890m finish
             playerBoat.transform.position = new Vector3(22f, 0f, 890f);
             raceManager.UpdateRaceStep(1.0f);
             Check("Old 890m finish does not finish race and progress is partial",
                 raceManager.CurrentState == RaceState.Racing
-                && raceManager.RaceProgress > 0.15f && raceManager.RaceProgress < 0.30f,
+                && raceManager.RaceProgress > 0.08f && raceManager.RaceProgress < 0.25f,
                 $"state={raceManager.CurrentState}, progress={raceManager.RaceProgress:P1}, covered={raceManager.DistanceCoveredMeters:F1}m");
 
             // 3. Pause and Resume timing check

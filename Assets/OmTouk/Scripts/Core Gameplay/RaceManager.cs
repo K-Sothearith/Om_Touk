@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Unity.Mathematics;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -28,6 +29,8 @@ namespace OmTouk.Gameplay
         [Header("AI Opponents")]
         [SerializeField] AiBoatController opponentPrefab;
         [SerializeField] SplineContainer[] opponentRoutes;
+
+        const float StartingLaneSpacing = 6f;
 
         readonly AiBoatController[] _opponents = new AiBoatController[3];
         readonly SplineContainer[] _routePool = new SplineContainer[5];
@@ -332,7 +335,7 @@ namespace OmTouk.Gameplay
 
             Vector3 finishWorldPos = finishLine != null
                 ? finishLine.transform.position
-                : new Vector3(43f, 0f, 3803f);
+                : (Vector3)container.EvaluatePosition(1f);
 
             _startStationMeters = ProjectWorldPointToSplineMeters(container, spline, _splineLength, startWorldPos);
             _finishStationMeters = ProjectWorldPointToSplineMeters(container, spline, _splineLength, finishWorldPos);
@@ -429,7 +432,7 @@ namespace OmTouk.Gameplay
 
         void ResetOpponents()
         {
-            if (opponentPrefab == null) return;
+            if (opponentPrefab == null || playerBoat == null) return;
             if (opponentRoutes == null || opponentRoutes.Length != _routePool.Length)
             {
                 Debug.LogError("AI opponents need five configured racing routes.", this);
@@ -453,15 +456,28 @@ namespace OmTouk.Gameplay
             {
                 int selected = UnityEngine.Random.Range(i, _routePool.Length);
                 (_routePool[i], _routePool[selected]) = (_routePool[selected], _routePool[i]);
+            }
 
+            Rigidbody playerBody = playerBoat.Body;
+            Quaternion rotation = playerBody.rotation;
+            Vector3 laneRight = rotation * Vector3.right;
+            // Assign the drawn routes left to right so opponents do not cross at launch.
+            Array.Sort(_routePool, 0, _opponents.Length, Comparer<SplineContainer>.Create((left, right) =>
+                Vector3.Dot((Vector3)left.EvaluatePosition(0f), laneRight)
+                    .CompareTo(Vector3.Dot((Vector3)right.EvaluatePosition(0f), laneRight))));
+
+            for (int i = 0; i < _opponents.Length; i++)
+            {
                 if (_opponents[i] == null)
                 {
                     _opponents[i] = Instantiate(opponentPrefab, transform);
                     _opponents[i].name = $"AI Opponent {i + 1}";
                 }
 
-                float waterline = playerBoat != null ? playerBoat.Body.position.y : 0f;
-                _opponents[i].ResetForRace(this, i + 1, _routePool[i], waterline);
+                // The player occupies the second slot from the port side.
+                int laneOffset = i == 0 ? -1 : i;
+                Vector3 start = playerBody.position + laneRight * (laneOffset * StartingLaneSpacing);
+                _opponents[i].ResetForRace(this, i + 1, _routePool[i], start, rotation);
             }
         }
 

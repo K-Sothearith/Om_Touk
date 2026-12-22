@@ -117,8 +117,8 @@ namespace OmTouk.GameplayEditor
             // Check E3 environment counts
             Spline sp = env.riverSpline != null && env.riverSpline.Splines.Count > 0 ? env.riverSpline.Splines[0] : null;
             float splineLen = sp != null ? sp.GetLength() : 0f;
-            Check("E3 spline preserved (27 knots, ~4,144.44 m)",
-                sp != null && sp.Count == 27 && Mathf.Abs(splineLen - 4144.44f) < 5f,
+            Check("Expanded course spline (27 knots, ~6,631 m)",
+                sp != null && sp.Count == 27 && Mathf.Abs(splineLen - 6631.1f) < 5f,
                 $"knots={(sp != null ? sp.Count : 0)}, length={splineLen:F2} m");
 
             GameObject sceneryRoot = GameObject.Find("Scenery");
@@ -134,12 +134,12 @@ namespace OmTouk.GameplayEditor
                 obstacleColliders == 187,
                 $"obstacleColliders={obstacleColliders}");
 
-            Check("Boat scale 3x & spawn (0,0,10)",
-                Vector3.Distance(boat.transform.position, new Vector3(0f, 0f, 10f)) < 0.2f && Vector3.Distance(boat.transform.localScale, Vector3.one * 3f) < 0.01f,
+            Check("Boat scale 3x & spawn (-3,0,10)",
+                Vector3.Distance(boat.transform.position, new Vector3(-3f, 0f, 10f)) < 0.2f && Vector3.Distance(boat.transform.localScale, Vector3.one * 3f) < 0.01f,
                 $"pos={boat.transform.position}, scale={boat.transform.localScale}");
 
-            Check("FinishLine at E3 finish (43,0,3803)",
-                Vector3.Distance(finishLine.transform.position, new Vector3(43f, 0f, 3803f)) < 1.5f,
+            Check("FinishLine at the extended finish",
+                Vector3.Distance(finishLine.transform.position, new Vector3(68.8f, 0f, 6078.8f)) < 1.5f,
                 $"finishPos={finishLine.transform.position}");
 
             var esModule = eventSystem.GetComponent<InputSystemUIInputModule>();
@@ -392,7 +392,7 @@ namespace OmTouk.GameplayEditor
                     passedOldFinish890 = true;
                     old890DidNotFinish = rm.CurrentState == RaceState.Racing;
                     Check("Old Z=890 finish does not prematurely finish race",
-                        old890DidNotFinish && rm.RaceProgress > 0.15f && rm.RaceProgress < 0.35f,
+                        old890DidNotFinish && rm.RaceProgress > 0.08f && rm.RaceProgress < 0.25f,
                         $"z={boat.transform.position.z:F1}, progress={rm.RaceProgress:P1}, state={rm.CurrentState}");
                 }
 
