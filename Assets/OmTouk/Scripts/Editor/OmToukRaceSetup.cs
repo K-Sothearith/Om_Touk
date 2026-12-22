@@ -53,10 +53,23 @@ namespace OmTouk.GameplayEditor
 
             bool needsRefresh = raceUi.inputHintsRow == null
                 || raceUi.telemetryPanelRoot == null
+                || raceUi.timerPanelRoot == null
                 || raceUi.progressPanelRoot == null
+                || raceUi.mainMenuPanelRoot == null
+                || raceUi.howToPlayPanelRoot == null
+                || raceUi.playButton == null
+                || raceUi.howToPlayButton == null
+                || raceUi.quitButton == null
+                || raceUi.howToPlayBackButton == null
+                || raceUi.howToPlayPlayButton == null
                 || raceUi.pausePanelRoot == null
                 || raceUi.resumeButton == null
                 || raceUi.pauseRestartButton == null
+                || raceUi.pauseHowToPlayButton == null
+                || raceUi.pauseMainMenuButton == null
+                || raceUi.finishMainMenuButton == null
+                || raceUi.howToPlayPanelRoot.transform.Find("HowToPlayCard/Ctrl_Paddle/KeyBadge/KeyText")?.GetComponent<Text>()?.text != "SPACE"
+                || raceUi.howToPlayPanelRoot.transform.Find("HowToPlayCard/Ctrl_Pause/KeyBadge/KeyText")?.GetComponent<Text>()?.text != "ESC"
                 || raceUi.inputHintsRow.Find("Hint_Steer/Keycap_A or <") == null
                 || raceUi.inputHintsRow.Find("Hint_ESC/ActionText")?.GetComponent<Text>()?.text != "Pause";
 
@@ -65,7 +78,7 @@ namespace OmTouk.GameplayEditor
             Sprite fillSprite = AssetDatabase.LoadAssetAtPath<Sprite>(FillSpritePath) ?? CreateOrLoadUiSprite(FillSpritePath, true);
             Sprite borderSprite = AssetDatabase.LoadAssetAtPath<Sprite>(BorderSpritePath) ?? CreateOrLoadUiSprite(BorderSpritePath, false);
             RaceManager raceManager = Object.FindFirstObjectByType<RaceManager>();
-            Player_controller playerBoat = Object.FindFirstObjectByType<Player_controller>();
+            Player_controller playerBoat = FindPlayerBoat();
 
             raceUi.raceManager = raceManager;
             raceUi.playerBoat = playerBoat;
@@ -91,6 +104,60 @@ namespace OmTouk.GameplayEditor
         {
             bool ok = SetupScene();
             EditorApplication.Exit(ok ? 0 : 1);
+        }
+
+        [MenuItem("Om Touk/Race UI/Refresh Menu & HUD In Scene")]
+        public static void RefreshUiInSceneMenu()
+        {
+            if (!RefreshUiInOpenScene())
+            {
+                Debug.LogError("[OmTouk] Failed to refresh Race UI in scene.");
+            }
+        }
+
+        public static void RefreshUiInSceneBatch()
+        {
+            bool ok = RefreshUiInOpenScene();
+            EditorApplication.Exit(ok ? 0 : 1);
+        }
+
+        // Refreshes the existing Race UI in OmTouk.unity without destroying RaceManager, RaceFeedback, opponents, checkpoints, or FinishLine.
+        public static bool RefreshUiInOpenScene()
+        {
+            EnsureFolder(UiAssetFolder);
+            Sprite fillSprite = AssetDatabase.LoadAssetAtPath<Sprite>(FillSpritePath) ?? CreateOrLoadUiSprite(FillSpritePath, filled: true);
+            Sprite borderSprite = AssetDatabase.LoadAssetAtPath<Sprite>(BorderSpritePath) ?? CreateOrLoadUiSprite(BorderSpritePath, filled: false);
+
+            Scene scene = EditorSceneManager.OpenScene(ScenePath, OpenSceneMode.Single);
+            if (!scene.IsValid())
+            {
+                Debug.LogError("[OmTouk] Could not open scene: " + ScenePath);
+                return false;
+            }
+
+            RaceCountdownFinishUI raceUi = Object.FindFirstObjectByType<RaceCountdownFinishUI>();
+            RaceManager raceManager = Object.FindFirstObjectByType<RaceManager>();
+            Player_controller playerBoat = FindPlayerBoat();
+            if (raceUi == null || raceManager == null || playerBoat == null)
+            {
+                Debug.LogError($"[OmTouk] Missing required objects for UI refresh (ui={raceUi != null}, manager={raceManager != null}, boat={playerBoat != null}).");
+                return false;
+            }
+
+            EnsureEventSystem();
+
+            raceUi.raceManager = raceManager;
+            raceUi.playerBoat = playerBoat;
+            raceUi.panelFillSprite = fillSprite;
+            raceUi.panelBorderSprite = borderSprite;
+
+            RebuildUiOnComponent(raceUi, raceManager);
+
+            EditorSceneManager.MarkSceneDirty(scene);
+            bool saved = EditorSceneManager.SaveScene(scene, ScenePath);
+            AssetDatabase.SaveAssets();
+            Debug.Log($"[OmTouk] Refreshed Menu/Tutorial/Pause/HUD UI in {ScenePath} (preserved RaceManager, AI, checkpoints, and audio).");
+            return saved;
         }
 
         [MenuItem("Om Touk/Race UI/Verify Countdown & Finish")]
@@ -128,7 +195,7 @@ namespace OmTouk.GameplayEditor
                 return false;
             }
 
-            Player_controller playerBoat = Object.FindFirstObjectByType<Player_controller>();
+            Player_controller playerBoat = FindPlayerBoat();
             BoatFollowCamera followCamera = Object.FindFirstObjectByType<BoatFollowCamera>();
             RiverEnvironment riverEnv = Object.FindFirstObjectByType<RiverEnvironment>();
             if (playerBoat == null)
@@ -213,34 +280,53 @@ namespace OmTouk.GameplayEditor
             }
 
             raceUi.countdownRoot = null;
+            raceUi.mainMenuPanelRoot = null;
+            raceUi.howToPlayPanelRoot = null;
+            raceUi.playButton = null;
+            raceUi.howToPlayButton = null;
+            raceUi.quitButton = null;
+            raceUi.howToPlayBackButton = null;
+            raceUi.howToPlayPlayButton = null;
             raceUi.finishPanelRoot = null;
             raceUi.pausePanelRoot = null;
             raceUi.telemetryPanelRoot = null;
+            raceUi.timerPanelRoot = null;
             raceUi.progressPanelRoot = null;
             raceUi.timerClockText = null;
             raceUi.restartButton = null;
+            raceUi.finishMainMenuButton = null;
             raceUi.resumeButton = null;
             raceUi.pauseRestartButton = null;
+            raceUi.pauseHowToPlayButton = null;
+            raceUi.pauseMainMenuButton = null;
             raceUi.inputHintsRow = null;
             raceUi.BuildUiIfNeeded();
 
+            BindButton(raceUi.PlayButton, raceUi.OnPlayButtonClicked);
+            BindButton(raceUi.HowToPlayButton, raceUi.OnHowToPlayButtonClicked);
+            BindButton(raceUi.QuitButton, raceUi.OnQuitButtonClicked);
+            BindButton(raceUi.HowToPlayBackButton, raceUi.OnHowToPlayBackButtonClicked);
+            BindButton(raceUi.HowToPlayPlayButton, raceUi.OnPlayButtonClicked);
             BindButton(raceUi.RestartButton, raceUi.OnRestartButtonClicked);
+            BindButton(raceUi.FinishMainMenuButton, raceUi.OnMainMenuButtonClicked);
             BindButton(raceUi.ResumeButton, raceUi.OnResumeButtonClicked);
             BindButton(raceUi.pauseRestartButton, raceUi.OnRestartButtonClicked);
+            BindButton(raceUi.PauseHowToPlayButton, raceUi.OnPauseHowToPlayButtonClicked);
+            BindButton(raceUi.PauseMainMenuButton, raceUi.OnMainMenuButtonClicked);
 
             if (raceManager != null)
             {
                 raceManager.raceUi = raceUi;
+                raceManager.autoStartOnPlay = false;
                 raceManager.CacheCourseSplineMetrics();
                 raceUi.UpdateProgressDisplay(0f, 0f, raceManager.CourseLengthMeters);
             }
 
-            raceUi.HideFinishPanel();
-            raceUi.HidePausePanel();
-            raceUi.UpdateCountdownDisplay(RaceState.Countdown, 3, false);
-            raceUi.UpdateTimerDisplay(RaceState.Countdown, 0f, 0f);
-            raceUi.UpdateInputHints(RaceState.Countdown);
+            raceUi.UpdateCountdownDisplay(RaceState.PreRace, 0, false);
+            raceUi.UpdateTimerDisplay(RaceState.PreRace, 0f, 0f);
+            raceUi.UpdateInputHints(RaceState.PreRace);
             raceUi.UpdateBoatTelemetry();
+            raceUi.ShowMainMenuPanel();
         }
 
         static void BindButton(Button btn, UnityAction callback)
@@ -327,7 +413,7 @@ namespace OmTouk.GameplayEditor
             RaceManager raceManager = Object.FindFirstObjectByType<RaceManager>();
             FinishLine finishLine = Object.FindFirstObjectByType<FinishLine>();
             RaceCountdownFinishUI raceUi = Object.FindFirstObjectByType<RaceCountdownFinishUI>();
-            Player_controller playerBoat = Object.FindFirstObjectByType<Player_controller>();
+            Player_controller playerBoat = FindPlayerBoat();
             BoatFollowCamera followCamera = Object.FindFirstObjectByType<BoatFollowCamera>();
             RiverEnvironment riverEnv = Object.FindFirstObjectByType<RiverEnvironment>();
             EventSystem eventSystem = Object.FindFirstObjectByType<EventSystem>();
@@ -370,12 +456,45 @@ namespace OmTouk.GameplayEditor
                 raceManager.CourseLengthMeters > 6500f && raceManager.CourseLengthMeters < 6600f,
                 $"courseLength={raceManager.CourseLengthMeters:F2} m");
 
+            // 0. Main menu and How to Play flows
+            Check("Main menu configured as default entry (autoStartOnPlay=false)",
+                !raceManager.autoStartOnPlay
+                && raceUi.mainMenuPanelRoot != null
+                && raceUi.howToPlayPanelRoot != null
+                && raceUi.PlayButton != null
+                && raceUi.HowToPlayButton != null
+                && raceUi.QuitButton != null
+                && raceUi.PauseHowToPlayButton != null
+                && raceUi.PauseMainMenuButton != null
+                && raceUi.FinishMainMenuButton != null,
+                $"autoStart={raceManager.autoStartOnPlay}, mainMenu={raceUi.mainMenuPanelRoot != null}, howToPlay={raceUi.howToPlayPanelRoot != null}");
+
+            raceManager.ReturnToMainMenu();
+            bool mainMenuOk = raceManager.CurrentState == RaceState.PreRace
+                && raceUi.IsMainMenuVisible
+                && !raceUi.IsHowToPlayVisible
+                && !raceUi.IsPausePanelVisible
+                && !raceUi.IsFinishPanelVisible
+                && !raceUi.IsGameplayHudVisible
+                && !playerBoat.ControlEnabled;
+            raceUi.ShowHowToPlayPanel(openedFromPause: false);
+            bool tutorialFromMenuOk = raceUi.IsHowToPlayVisible
+                && !raceUi.IsMainMenuVisible
+                && raceUi.HowToPlayPlayButton.gameObject.activeSelf;
+            raceUi.CloseHowToPlayToPrevious();
+            bool tutorialBackToMenuOk = !raceUi.IsHowToPlayVisible && raceUi.IsMainMenuVisible;
+            Check("Main Menu and How to Play toggle cleanly",
+                mainMenuOk && tutorialFromMenuOk && tutorialBackToMenuOk,
+                $"mainMenuOk={mainMenuOk}, tutorialOk={tutorialFromMenuOk}, backOk={tutorialBackToMenuOk}");
+
             // 1. Countdown matches state
             raceManager.StartRace();
             Check("Initial state is Countdown step 3",
                 raceManager.CurrentState == RaceState.Countdown
                 && raceManager.CurrentCountdownStep == 3
                 && raceUi.IsCountdownVisible
+                && raceUi.IsGameplayHudVisible
+                && !raceUi.IsMainMenuVisible
                 && raceUi.CountdownDisplayText == "3"
                 && !playerBoat.ControlEnabled
                 && !raceUi.IsFinishPanelVisible
@@ -401,21 +520,32 @@ namespace OmTouk.GameplayEditor
                 && raceManager.RaceProgress > 0.08f && raceManager.RaceProgress < 0.25f,
                 $"state={raceManager.CurrentState}, progress={raceManager.RaceProgress:P1}, covered={raceManager.DistanceCoveredMeters:F1}m");
 
-            // 3. Pause and Resume timing check
+            // 3. Pause, How to Play from Pause, and Resume timing check
             float timeBeforePause = raceManager.ElapsedTime;
             raceManager.PauseRace();
             raceManager.UpdateRaceStep(5.0f);
             bool pausedOk = raceManager.CurrentState == RaceState.Paused
                 && !playerBoat.ControlEnabled
                 && raceUi.IsPausePanelVisible
+                && Mathf.Abs(Time.timeScale) < 0.001f
                 && Mathf.Abs(raceManager.ElapsedTime - timeBeforePause) < 0.001f;
+            raceUi.ShowHowToPlayPanel(openedFromPause: true);
+            raceManager.UpdateRaceStep(3.0f);
+            bool pauseTutorialOk = raceUi.IsHowToPlayVisible
+                && !raceUi.IsPausePanelVisible
+                && !raceUi.HowToPlayPlayButton.gameObject.activeSelf
+                && raceManager.CurrentState == RaceState.Paused
+                && Mathf.Abs(raceManager.ElapsedTime - timeBeforePause) < 0.001f;
+            raceUi.CloseHowToPlayToPrevious();
+            pausedOk &= pauseTutorialOk && raceUi.IsPausePanelVisible && !raceUi.IsHowToPlayVisible;
             raceManager.ResumeRace();
             bool resumedOk = raceManager.CurrentState == RaceState.Racing
                 && playerBoat.ControlEnabled
+                && Mathf.Abs(Time.timeScale - 1f) < 0.001f
                 && !raceUi.IsPausePanelVisible;
-            Check("Pause & Resume freeze timing and toggle controls cleanly",
+            Check("Pause, Tutorial-from-Pause & Resume freeze timing and toggle controls cleanly",
                 pausedOk && resumedOk,
-                $"pausedOk={pausedOk}, resumedOk={resumedOk}, elapsed={raceManager.ElapsedTime:F2}");
+                $"pausedOk={pausedOk}, pauseTutorialOk={pauseTutorialOk}, resumedOk={resumedOk}, elapsed={raceManager.ElapsedTime:F2}");
 
             // The physical gate sequence and results are exercised by the Play Mode validator.
             bool checkpointLayoutReady = raceManager.Checkpoints != null && raceManager.Checkpoints.Count == 5;
@@ -512,6 +642,15 @@ namespace OmTouk.GameplayEditor
             {
                 inputModule.AssignDefaultActions();
             }
+        }
+
+        static Player_controller FindPlayerBoat()
+        {
+            foreach (Player_controller boat in Object.FindObjectsByType<Player_controller>(FindObjectsSortMode.None))
+            {
+                if (!boat.TryGetComponent<AiBoatController>(out _)) return boat;
+            }
+            return null;
         }
 
         static void EnsureFolder(string folder)

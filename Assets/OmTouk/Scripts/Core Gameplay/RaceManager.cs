@@ -40,7 +40,7 @@ namespace OmTouk.Gameplay
         [Header("Race Settings")]
         [Min(1f)] public float countdownDuration = 3f;
         [Min(0.1f)] public float goDisplayDuration = 0.85f;
-        public bool autoStartOnPlay = true;
+        public bool autoStartOnPlay = false;
 
         float _countdownTimer;
         int _lastStep = -1;
@@ -155,8 +155,8 @@ namespace OmTouk.Gameplay
             _lastStep = Mathf.Max(1, Mathf.CeilToInt(countdownDuration));
 
             SetState(RaceState.Countdown);
-            raceUi?.HideFinishPanel();
-            raceUi?.HidePausePanel();
+            raceUi?.HideAllOverlays();
+            raceUi?.SetGameplayHudVisible(true);
             RefreshUi();
             OnCountdownChanged?.Invoke(_lastStep, false);
             OnTimerUpdated?.Invoke(ElapsedTime);
@@ -221,7 +221,8 @@ namespace OmTouk.Gameplay
                 racer.StuckSeconds = 0f;
             _recoveryTick = 0f;
             SetState(RaceState.Paused);
-            raceUi?.ShowPausePanel();
+            raceUi?.HideHowToPlayPanel();
+            raceUi?.ShowPausePanel(ElapsedTime, RaceProgress);
             RefreshUi();
         }
 
@@ -230,6 +231,7 @@ namespace OmTouk.Gameplay
             if (CurrentState != RaceState.Paused) return;
 
             Time.timeScale = 1f;
+            raceUi?.HideHowToPlayPanel();
             raceUi?.HidePausePanel();
             SetState(RaceState.Racing);
 
@@ -239,6 +241,23 @@ namespace OmTouk.Gameplay
             }
 
             RefreshUi();
+        }
+
+        public void ReturnToMainMenu()
+        {
+            _lastResetFrame = Time.frameCount;
+            AttemptNumber = 1;
+            SetupReadyState();
+        }
+
+        public void QuitGame()
+        {
+            Time.timeScale = 1f;
+#if UNITY_EDITOR
+            UnityEditor.EditorApplication.isPlaying = false;
+#else
+            Application.Quit();
+#endif
         }
 
         public void TogglePause()
@@ -405,7 +424,12 @@ namespace OmTouk.Gameplay
         void SetupReadyState()
         {
             Time.timeScale = 1f;
+            FindMissingLinks();
+            CacheCourseSplineMetrics();
             ResetBoatAndFinishGate();
+            ResetOpponents();
+            InitializeRacers();
+
             ElapsedTime = 0f;
             CompletionTime = 0f;
             DistanceCoveredMeters = 0f;
@@ -415,8 +439,9 @@ namespace OmTouk.Gameplay
             _goBannerTimer = 0f;
 
             SetState(RaceState.PreRace);
-            raceUi?.HideFinishPanel();
-            raceUi?.HidePausePanel();
+            raceUi?.HideAllOverlays();
+            raceUi?.SetGameplayHudVisible(false);
+            raceUi?.ShowMainMenuPanel();
             RefreshUi();
         }
 
@@ -530,6 +555,9 @@ namespace OmTouk.Gameplay
 
         void CheckRestartKeys()
         {
+            if (CurrentState == RaceState.PreRace) return;
+            if (raceUi != null && raceUi.IsHowToPlayVisible) return;
+
             Keyboard kb = Keyboard.current;
             if (kb != null && kb.rKey.wasPressedThisFrame)
             {
@@ -555,12 +583,20 @@ namespace OmTouk.Gameplay
 
         void OnPauseInput()
         {
+            if (raceUi != null && raceUi.IsHowToPlayVisible)
+            {
+                raceUi.CloseHowToPlayToPrevious();
+                return;
+            }
+
             TogglePause();
         }
 
         void OnExternalBoatReset()
         {
             if (_isResettingBoat) return;
+            if (CurrentState == RaceState.PreRace) return;
+            if (raceUi != null && raceUi.IsHowToPlayVisible) return;
             RestartRace();
         }
 
