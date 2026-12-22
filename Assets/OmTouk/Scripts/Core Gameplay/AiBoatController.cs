@@ -17,11 +17,13 @@ namespace OmTouk.Gameplay
         [SerializeField] SplineContainer assignedRoute;
 
         const float SampleSpacing = 3f;
+        const float LaunchMergeDistance = 90f;
         readonly RaycastHit[] _hits = new RaycastHit[16];
 
         Player_controller _boat;
         RaceManager _race;
         Vector3[] _samples;
+        Vector3 _launchStart;
         float _sampleStep;
         float _station;
         float _bestStation;
@@ -39,7 +41,7 @@ namespace OmTouk.Gameplay
         public bool HasFinished { get; private set; }
         public float FinishTime { get; private set; }
 
-        internal void ResetForRace(RaceManager race, int racerId, SplineContainer route, float waterline)
+        internal void ResetForRace(RaceManager race, int racerId, SplineContainer route, Vector3 start, Quaternion rotation)
         {
             _boat = GetComponent<Player_controller>();
             _race = race;
@@ -50,24 +52,24 @@ namespace OmTouk.Gameplay
             _escapeHeading = _contactNormal = _overlapDirection = Vector3.zero;
             _boat.Body.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
 
-            if (Route != route || _samples == null)
+            if (Route != route || _samples == null || _launchStart != start)
             {
                 assignedRoute = route;
+                _launchStart = start;
+                Vector3 launchOffset = Flatten(start - (Vector3)route.EvaluatePosition(0f));
                 float length = route.CalculateLength();
                 int segments = Mathf.Max(1, Mathf.CeilToInt(length / SampleSpacing));
                 _sampleStep = length / segments;
                 _samples = new Vector3[segments + 1];
                 for (int i = 0; i <= segments; i++)
                 {
-                    _samples[i] = (Vector3)route.EvaluatePosition(i / (float)segments);
+                    float merge = Mathf.SmoothStep(0f, 1f, i * _sampleStep / LaunchMergeDistance);
+                    _samples[i] = (Vector3)route.EvaluatePosition(i / (float)segments) + launchOffset * (1f - merge);
                 }
             }
 
-            Vector3 start = _samples[0];
-            start.y = waterline;
-            Vector3 forward = Flatten(_samples[1] - _samples[0]);
             _boat.SetControlEnabled(false);
-            _boat.SetStartPose(start, Quaternion.LookRotation(forward));
+            _boat.SetStartPose(start, rotation);
             _boat.ResetToStart();
         }
 

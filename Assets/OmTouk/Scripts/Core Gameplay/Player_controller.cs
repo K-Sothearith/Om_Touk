@@ -92,6 +92,8 @@ namespace OmTouk.Gameplay
         [SerializeField] InputActionReference resetAction = null;
         [SerializeField] InputActionReference pauseAction = null;
 
+        const float RaceSpeedMultiplier = 1.5f;
+
         Rigidbody _rb;
         AiBoatController _aiDriver;
         Collider[] _colliders;
@@ -120,9 +122,9 @@ namespace OmTouk.Gameplay
         public float ForwardSpeed { get; private set; }
         public float TargetSpeed { get; private set; }
         public float CurrentYawRateDeg { get; private set; }
-        public float MaxSpeed => maxSpeed * GetMotionScale();
+        public float MaxSpeed => maxSpeed * GetMotionScale() * RaceSpeedMultiplier;
         public float NormalizedSpeed => MaxSpeed > 0.01f ? Mathf.Clamp01(ForwardSpeed / MaxSpeed) : 0f;
-        public float CurrentBoost => _boostSpeed * GetMotionScale();
+        public float CurrentBoost => _boostSpeed * GetMotionScale() * RaceSpeedMultiplier;
         public float BeatPhase => beatInterval > 0f ? _beatElapsed / beatInterval : 0f;
         public int Combo { get; private set; }
         public PaddleGrade LastPaddleGrade { get; private set; }
@@ -582,7 +584,8 @@ namespace OmTouk.Gameplay
             if (_rb == null) return;
 
             float scale = GetMotionScale();
-            float scaledMax = maxSpeed * scale;
+            float speedScale = scale * RaceSpeedMultiplier;
+            float scaledMax = maxSpeed * speedScale;
             float scaledAccel = accelerationRate * scale;
             float scaledDecel = decelerationRate * scale;
 
@@ -593,7 +596,7 @@ namespace OmTouk.Gameplay
 
             if (aiSpeed.HasValue)
             {
-                TargetSpeed = Mathf.Clamp(aiSpeed.Value * scale, -scaledMax, scaledMax);
+                TargetSpeed = Mathf.Clamp(aiSpeed.Value * speedScale, -scaledMax, scaledMax);
             }
             else if (controlEnabled)
             {
@@ -601,7 +604,7 @@ namespace OmTouk.Gameplay
                 float totalBoostDecay = boostDecayRate + turnDrag;
                 _boostSpeed = Mathf.MoveTowards(_boostSpeed, 0f, totalBoostDecay * dt);
 
-                TargetSpeed = Mathf.Min(scaledMax, (baseCruiseSpeed + _boostSpeed) * scale);
+                TargetSpeed = Mathf.Min(scaledMax, (baseCruiseSpeed + _boostSpeed) * speedScale);
             }
             else
             {
