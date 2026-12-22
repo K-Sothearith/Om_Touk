@@ -101,7 +101,37 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 56d6ba3a256ab4ddea22859f76dcfca4, type: 3}
   m_Name:
   m_EditorClassIdentifier: Assembly-CSharp::OmTouk.Gameplay.AiBoatController
-  cruiseSpeed: 17.4
+  aggressive:
+    cruiseSpeed: 25.48
+    maximumSpeed: 28.78
+    accelerationMultiplier: 1.22
+    brakingMultiplier: 1.15
+    steeringResponsivenessMultiplier: 1.05
+    cornerCaution: 1.38
+    burstSpeed: 3.3
+    burstDuration: 1.25
+    burstCooldown: 6.5
+  balanced:
+    cruiseSpeed: 23.66
+    maximumSpeed: 23.66
+    accelerationMultiplier: 1
+    brakingMultiplier: 1
+    steeringResponsivenessMultiplier: 1
+    cornerCaution: 1
+    burstSpeed: 0
+    burstDuration: 0
+    burstCooldown: 0
+  technical:
+    cruiseSpeed: 23.01
+    maximumSpeed: 23.01
+    accelerationMultiplier: 0.94
+    brakingMultiplier: 1.18
+    steeringResponsivenessMultiplier: 1.25
+    cornerCaution: 0.8
+    burstSpeed: 0
+    burstDuration: 0
+    burstCooldown: 0
+  recoveryCruiseSpeed: 17.4
   lookAheadMeters: 14
   stallSeconds: 2
   probeRadius: 1.2
