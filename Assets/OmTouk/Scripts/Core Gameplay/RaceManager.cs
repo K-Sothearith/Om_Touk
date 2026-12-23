@@ -398,7 +398,7 @@ namespace OmTouk.Gameplay
                 SplineContainer container = riverEnvironment.riverSpline;
                 Spline spline = container.Splines[0];
                 float stationMeters = ProjectWorldPointToSplineMeters(container, spline, _splineLength, playerBoat.transform.position);
-                float covered = Mathf.Clamp(stationMeters - _startStationMeters, 0f, _courseDistanceMeters);
+                float covered = AuthorizedDistance(FindRacer(playerBoat.Body), stationMeters);
                 DistanceCoveredMeters = covered;
                 RaceProgress = Mathf.Clamp01(covered / _courseDistanceMeters);
             }

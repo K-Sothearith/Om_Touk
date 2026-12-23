@@ -115,6 +115,17 @@ namespace OmTouk.Gameplay
         public Text restartButtonText;
         public Button finishMainMenuButton;
 
+        [System.Serializable]
+        struct FinishResultRow
+        {
+            public Text place;
+            public Text racerName;
+            public Text time;
+        }
+
+        [SerializeField] FinishResultRow[] finishResultRows;
+        [SerializeField] Text finishCoinsText;
+
         [Header("Main Menu Glassmorphism")]
         [Range(0f, 1f)] public float menuGlassBlurRadius = 0.72f;
         [Range(0f, 1f)] public float menuGlassTintAlpha = 0.24f;
@@ -379,15 +390,19 @@ namespace OmTouk.Gameplay
                 }
 
                 RacerProgress racer = standings[i];
-                string boatName = racer.Boat == playerBoat ? "YOU" : $"BOAT {racer.RacerId}";
+                string boatName = GetRacerDisplayName(racer);
                 string progress = racer.HasFinished
                     ? "FINISHED"
                     : $"{Mathf.RoundToInt(Mathf.Clamp01(racer.DistanceCoveredMeters / safeTotal) * 100f)}%";
-                row.text = $"{FormatPlacement(i + 1)}    {boatName}    {progress}";
+                int place = racer.HasFinished ? racer.FinishPosition : i + 1;
+                row.text = $"{FormatPlacement(place)}    {boatName}    {progress}";
                 row.color = racer.Boat == playerBoat ? GoldColor : racer.HasFinished ? GoGreenColor : TextWhite;
                 row.gameObject.SetActive(true);
             }
         }
+
+        string GetRacerDisplayName(RacerProgress racer) =>
+            racer.Boat == playerBoat ? "YOU" : $"BOAT {racer.RacerId}";
 
         static string FormatPlacement(int place)
         {
@@ -666,6 +681,7 @@ namespace OmTouk.Gameplay
             finishBestValueText.text = bestText;
             finishAttemptText.text = "#" + Mathf.Max(1, attemptNumber);
             restartButtonText.text = "RESTART RACE";
+            UpdateFinishResults(raceManager?.GetStandings());
 
             if (finishRecordText != null)
             {
@@ -679,6 +695,37 @@ namespace OmTouk.Gameplay
             SetMenuGlassBlurActive(true);
             RefreshLayout(finishCardRect);
             SelectButton(restartButton);
+        }
+
+        void UpdateFinishResults(IReadOnlyList<RacerProgress> standings)
+        {
+            if (finishResultRows == null || finishResultRows.Length == 0)
+            {
+                foreach (Button button in new[] { restartButton, finishMainMenuButton })
+                {
+                    var rect = (RectTransform)button.transform;
+                    rect.anchorMin = rect.anchorMax = new Vector2(0.5f, 0.140f);
+                }
+                CreateFinishResults(finishCardRect);
+            }
+
+            for (int i = 0; i < finishResultRows.Length; i++)
+            {
+                FinishResultRow row = finishResultRows[i];
+                RacerProgress racer = standings != null && i < standings.Count ? standings[i] : null;
+                row.place.transform.parent.gameObject.SetActive(racer != null);
+                if (racer == null) continue;
+
+                row.place.text = racer.HasFinished ? FormatPlacement(racer.FinishPosition) : "—";
+                row.racerName.text = GetRacerDisplayName(racer);
+                row.time.text = racer.HasFinished ? RaceManager.FormatRaceTime(racer.FinishTime) : "UNFINISHED";
+                Color color = racer.Boat == playerBoat ? GoldColor : racer.HasFinished ? TextWhite : TextGray;
+                row.place.color = row.racerName.color = row.time.color = color;
+            }
+
+            finishCoinsText.gameObject.SetActive(coinManager != null);
+            if (coinManager != null)
+                finishCoinsText.text = $"COINS  {coinManager.CoinsCollected} / {coinManager.TotalCoins}";
         }
 
         public void HideFinishPanel()
@@ -1708,17 +1755,55 @@ namespace OmTouk.Gameplay
                 TextWhite, TextAnchor.MiddleLeft, new Vector2(0.76f, 0.04f), new Vector2(0.94f, 0.28f),
                 Vector2.zero, Vector2.zero);
 
+            CreateFinishResults(content);
+
             // Consistent 44px horizontal gap between Restart Race and Main Menu across all resolutions.
             restartButton = CreateStyledButton("RestartButton", content, "RESTART RACE",
-                new Vector2(0.5f, 0.355f), new Vector2(264f, 58f), GoldColor, new Color(0.08f, 0.10f, 0.14f, 1f));
+                new Vector2(0.5f, 0.140f), new Vector2(264f, 58f), GoldColor, new Color(0.08f, 0.10f, 0.14f, 1f));
             restartButton.GetComponent<RectTransform>().anchoredPosition = new Vector2(-154f, 0f);
             restartButtonText = restartButton.GetComponentInChildren<Text>();
 
             finishMainMenuButton = CreateStyledButton("FinishMainMenuButton", content, "MAIN MENU",
-                new Vector2(0.5f, 0.355f), new Vector2(264f, 58f), InnerCardBg, TextWhite);
+                new Vector2(0.5f, 0.140f), new Vector2(264f, 58f), InnerCardBg, TextWhite);
             finishMainMenuButton.GetComponent<RectTransform>().anchoredPosition = new Vector2(154f, 0f);
 
             backdrop.SetActive(false);
+        }
+
+        void CreateFinishResults(RectTransform content)
+        {
+            RectTransform panel = CreateBox("RaceResults", content,
+                new Vector2(0.5f, 0.19f), new Vector2(0.5f, 0.39f), new Vector2(0.5f, 0.5f),
+                Vector2.zero, new Vector2(600f, 0f), new Color(0.08f, 0.14f, 0.21f, 0.50f), KeycapBorder);
+            panel.GetComponent<Image>().raycastTarget = false;
+
+            CreateText("ResultsHeading", panel, "RACE RESULTS", 16, FontStyle.Bold, GoldColor,
+                TextAnchor.MiddleLeft, new Vector2(0f, 0.77f), new Vector2(0.6f, 1f),
+                new Vector2(22f, 0f), Vector2.zero);
+            finishCoinsText = CreateText("ResultsCoins", panel, string.Empty, 15, FontStyle.Bold, GoldColor,
+                TextAnchor.MiddleRight, new Vector2(0.6f, 0.77f), Vector2.one,
+                Vector2.zero, new Vector2(-22f, 0f));
+
+            finishResultRows = new FinishResultRow[4];
+            for (int i = 0; i < finishResultRows.Length; i++)
+            {
+                float top = 0.77f - i * 0.18f;
+                var row = new GameObject($"ResultRow{i + 1}", typeof(RectTransform)).GetComponent<RectTransform>();
+                row.SetParent(panel, false);
+                row.anchorMin = new Vector2(0f, top - 0.18f);
+                row.anchorMax = new Vector2(1f, top);
+                row.offsetMin = new Vector2(22f, 0f);
+                row.offsetMax = new Vector2(-22f, 0f);
+                finishResultRows[i] = new FinishResultRow
+                {
+                    place = CreateText("Place", row, string.Empty, 18, FontStyle.Bold, TextWhite,
+                        TextAnchor.MiddleLeft, Vector2.zero, new Vector2(0.18f, 1f), Vector2.zero, Vector2.zero),
+                    racerName = CreateText("RacerName", row, string.Empty, 18, FontStyle.Bold, TextWhite,
+                        TextAnchor.MiddleLeft, new Vector2(0.18f, 0f), new Vector2(0.63f, 1f), Vector2.zero, Vector2.zero),
+                    time = CreateText("Time", row, string.Empty, 18, FontStyle.Bold, TextWhite,
+                        TextAnchor.MiddleRight, new Vector2(0.63f, 0f), Vector2.one, Vector2.zero, Vector2.zero)
+                };
+            }
         }
 
         Button CreateStyledButton(string name, RectTransform parent, string label, Vector2 anchorPos, Vector2 size, Color bgColor, Color labelColor)

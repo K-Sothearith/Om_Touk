@@ -14,6 +14,7 @@ namespace OmTouk.Gameplay
         public float DistanceCoveredMeters { get; internal set; }
         public bool HasFinished { get; internal set; }
         public float FinishTime { get; internal set; }
+        public int FinishPosition { get; internal set; }
 
         internal Vector3 MotionAnchor;
         internal float StationAnchor;
@@ -52,6 +53,7 @@ namespace OmTouk.Gameplay
 
         bool _checkpointsReady;
         float _recoveryTick;
+        int _finishCount;
 
         public IReadOnlyList<RacerProgress> Racers => _racers;
         public IReadOnlyList<RaceCheckpoint> Checkpoints => checkpoints;
@@ -73,13 +75,14 @@ namespace OmTouk.Gameplay
 
             if (left.HasFinished)
             {
-                int finishOrder = left.FinishTime.CompareTo(right.FinishTime);
-                if (finishOrder != 0) return finishOrder;
+                return left.FinishPosition.CompareTo(right.FinishPosition);
             }
             else
             {
                 int distanceOrder = right.DistanceCoveredMeters.CompareTo(left.DistanceCoveredMeters);
                 if (distanceOrder != 0) return distanceOrder;
+                int checkpointOrder = right.LastCheckpointIndex.CompareTo(left.LastCheckpointIndex);
+                if (checkpointOrder != 0) return checkpointOrder;
             }
 
             return left.RacerId.CompareTo(right.RacerId);
@@ -89,6 +92,7 @@ namespace OmTouk.Gameplay
         {
             _racers.Clear();
             _recoveryTick = 0f;
+            _finishCount = 0;
             if (playerBoat != null)
                 _racers.Add(new RacerProgress(0, playerBoat, null));
             foreach (AiBoatController opponent in _opponents)
@@ -154,6 +158,7 @@ namespace OmTouk.Gameplay
         {
             racer.HasFinished = true;
             racer.FinishTime = ElapsedTime;
+            racer.FinishPosition = ++_finishCount;
             racer.DistanceCoveredMeters = CourseLengthMeters;
         }
 
@@ -161,6 +166,15 @@ namespace OmTouk.Gameplay
         {
             var container = riverEnvironment.riverSpline;
             return ProjectWorldPointToSplineMeters(container, container.Spline, _splineLength, position);
+        }
+
+        float AuthorizedDistance(RacerProgress racer, float station)
+        {
+            // Projection after a missed gate cannot earn credit in a later section.
+            float lastStation = _checkpointsReady && racer != null && racer.NextCheckpointIndex < checkpoints.Length
+                ? _checkpointStations[racer.NextCheckpointIndex]
+                : _finishStationMeters;
+            return Mathf.Clamp(Mathf.Min(station, lastStation) - _startStationMeters, 0f, _courseDistanceMeters);
         }
 
         void FixedUpdate()
@@ -177,7 +191,7 @@ namespace OmTouk.Gameplay
                 Rigidbody body = racer.Boat.Body;
                 Vector3 position = body.position;
                 float station = CourseStation(position);
-                racer.DistanceCoveredMeters = Mathf.Clamp(station - _startStationMeters, 0f, _courseDistanceMeters);
+                racer.DistanceCoveredMeters = AuthorizedDistance(racer, station);
 
                 bool wantsToMove = racer.Boat.isActiveAndEnabled &&
                     (racer.Opponent != null ? racer.Opponent.isActiveAndEnabled : racer.Boat.HasRecentDriveInput);
@@ -227,7 +241,7 @@ namespace OmTouk.Gameplay
             float station = CourseStation(position);
             ResetMotionWindow(racer, position, station);
             racer.NextRecoveryTime = Time.fixedTime + recoveryCooldown;
-            racer.DistanceCoveredMeters = Mathf.Clamp(station - _startStationMeters, 0f, _courseDistanceMeters);
+            racer.DistanceCoveredMeters = AuthorizedDistance(racer, station);
             if (racer.Boat == playerBoat)
             {
                 UpdateRaceProgress();
