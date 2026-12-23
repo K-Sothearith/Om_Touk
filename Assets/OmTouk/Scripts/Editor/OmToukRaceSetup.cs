@@ -81,9 +81,7 @@ namespace OmTouk.GameplayEditor
                 || (raceUi.finishPanelRoot != null && raceUi.finishPanelRoot.transform.Find("FinishCard") != null)
                 || (raceUi.finishPanelRoot != null && raceUi.finishPanelRoot.transform.Find("FinishContent") == null)
                 || raceUi.howToPlayPanelRoot.transform.Find("HowToPlayCard/Ctrl_Paddle/KeyBadge/KeyText")?.GetComponent<Text>()?.text != "SPACE"
-                || raceUi.howToPlayPanelRoot.transform.Find("HowToPlayCard/Ctrl_Pause/KeyBadge/KeyText")?.GetComponent<Text>()?.text != "ESC"
-                || raceUi.inputHintsRow.Find("Hint_Steer/Keycap_A or <") == null
-                || raceUi.inputHintsRow.Find("Hint_ESC/ActionText")?.GetComponent<Text>()?.text != "Pause";
+                || raceUi.howToPlayPanelRoot.transform.Find("HowToPlayCard/Ctrl_Pause/KeyBadge/KeyText")?.GetComponent<Text>()?.text != "ESC";
 
             if (!needsRefresh) return;
 
