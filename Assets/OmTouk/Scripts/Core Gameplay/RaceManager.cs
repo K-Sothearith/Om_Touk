@@ -23,6 +23,7 @@ namespace OmTouk.Gameplay
         public Player_controller playerBoat;
         public BoatFollowCamera followCamera;
         public FinishLine finishLine;
+        public CoinManager coinManager;
         public RaceCountdownFinishUI raceUi;
         public RiverEnvironment riverEnvironment;
 
@@ -510,6 +511,7 @@ namespace OmTouk.Gameplay
         void ResetBoatAndFinishGate()
         {
             finishLine?.ResetTrigger();
+            coinManager?.ResetCoins();
 
             if (playerBoat != null)
             {
@@ -586,6 +588,7 @@ namespace OmTouk.Gameplay
             if (playerBoat == null) playerBoat = Player_controller.FindPlayerBoat();
             if (followCamera == null) followCamera = FindFirstObjectByType<BoatFollowCamera>();
             if (finishLine == null) finishLine = FindFirstObjectByType<FinishLine>();
+            if (coinManager == null) coinManager = FindFirstObjectByType<CoinManager>();
             if (raceUi == null) raceUi = FindFirstObjectByType<RaceCountdownFinishUI>();
             if (riverEnvironment == null) riverEnvironment = FindFirstObjectByType<RiverEnvironment>();
         }

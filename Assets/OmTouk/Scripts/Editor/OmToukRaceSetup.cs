@@ -53,6 +53,9 @@ namespace OmTouk.GameplayEditor
 
             bool needsRefresh = raceUi.inputHintsRow == null
                 || raceUi.telemetryPanelRoot == null
+                || raceUi.coinPanelRoot == null
+                || raceUi.coinCountText == null
+                || raceUi.coinPanelRoot.transform.Find("CoinLabelText") == null
                 || raceUi.progressPanelRoot == null
                 || raceUi.pausePanelRoot == null
                 || raceUi.resumeButton == null
@@ -71,6 +74,7 @@ namespace OmTouk.GameplayEditor
             raceUi.playerBoat = playerBoat;
             raceUi.panelFillSprite = fillSprite;
             raceUi.panelBorderSprite = borderSprite;
+            raceUi.coinIconSprite = AssetDatabase.LoadAssetAtPath<Sprite>("Assets/OmTouk/UI/OmTouk_CoinIcon.png");
 
             RebuildUiOnComponent(raceUi, raceManager);
 
@@ -179,6 +183,7 @@ namespace OmTouk.GameplayEditor
             raceUi.playerBoat = playerBoat;
             raceUi.panelFillSprite = fillSprite;
             raceUi.panelBorderSprite = borderSprite;
+            raceUi.coinIconSprite = AssetDatabase.LoadAssetAtPath<Sprite>("Assets/OmTouk/UI/OmTouk_CoinIcon.png");
 
             raceManager.playerBoat = playerBoat;
             raceManager.followCamera = followCamera;
@@ -216,6 +221,8 @@ namespace OmTouk.GameplayEditor
             raceUi.finishPanelRoot = null;
             raceUi.pausePanelRoot = null;
             raceUi.telemetryPanelRoot = null;
+            raceUi.coinPanelRoot = null;
+            raceUi.coinCountText = null;
             raceUi.progressPanelRoot = null;
             raceUi.timerClockText = null;
             raceUi.restartButton = null;
@@ -241,6 +248,17 @@ namespace OmTouk.GameplayEditor
             raceUi.UpdateTimerDisplay(RaceState.Countdown, 0f, 0f);
             raceUi.UpdateInputHints(RaceState.Countdown);
             raceUi.UpdateBoatTelemetry();
+            CoinManager coinManager = Object.FindFirstObjectByType<CoinManager>();
+            if (coinManager != null)
+            {
+                raceUi.coinManager = coinManager;
+                coinManager.raceUi = raceUi;
+                raceUi.UpdateCoinDisplay(coinManager.CoinsCollected, coinManager.TotalCoins);
+            }
+            else
+            {
+                raceUi.UpdateCoinDisplay(0, 0);
+            }
         }
 
         static void BindButton(Button btn, UnityAction callback)
