@@ -25,7 +25,7 @@ namespace OmTouk.GameplayEditor
         const string FinishRedMatPath = MaterialFolder + "/OmTouk_FinishRed.mat";
         const string FinishGoldMatPath = MaterialFolder + "/OmTouk_FinishGold.mat";
 
-        static readonly Vector3 AcceptedFinishPosition = new Vector3(43f, 0f, 3803f);
+        static readonly Vector3 AcceptedFinishPosition = new Vector3(68.8f, 0f, 6078.8f);
 
         static OmToukRaceSetup()
         {
@@ -366,8 +366,8 @@ namespace OmTouk.GameplayEditor
             raceUi.BuildUiIfNeeded();
 
             raceManager.CacheCourseSplineMetrics();
-            Check("Course distance ~4,085 m along spline",
-                raceManager.CourseLengthMeters > 4050f && raceManager.CourseLengthMeters < 4120f,
+            Check("Course distance ~6,537 m along spline",
+                raceManager.CourseLengthMeters > 6500f && raceManager.CourseLengthMeters < 6600f,
                 $"courseLength={raceManager.CourseLengthMeters:F2} m");
 
             // 1. Countdown matches state
@@ -393,12 +393,12 @@ namespace OmTouk.GameplayEditor
 
             raceManager.UpdateRaceStep(0.9f);
 
-            // 2. Spline progress check at midpoint vs old 890m finish
+            // 2. Spline progress check at the retired 890m finish
             playerBoat.transform.position = new Vector3(22f, 0f, 890f);
             raceManager.UpdateRaceStep(1.0f);
             Check("Old 890m finish does not finish race and progress is partial",
                 raceManager.CurrentState == RaceState.Racing
-                && raceManager.RaceProgress > 0.15f && raceManager.RaceProgress < 0.30f,
+                && raceManager.RaceProgress > 0.08f && raceManager.RaceProgress < 0.25f,
                 $"state={raceManager.CurrentState}, progress={raceManager.RaceProgress:P1}, covered={raceManager.DistanceCoveredMeters:F1}m");
 
             // 3. Pause and Resume timing check
@@ -417,20 +417,14 @@ namespace OmTouk.GameplayEditor
                 pausedOk && resumedOk,
                 $"pausedOk={pausedOk}, resumedOk={resumedOk}, elapsed={raceManager.ElapsedTime:F2}");
 
-            // 4. Finish displays actual time
-            raceManager.UpdateRaceStep(10.45f);
-            bool firstTrigger = finishLine.CheckBoatFinish(boatCollider);
-            bool duplicateTrigger = finishLine.CheckBoatFinish(boatCollider);
-            Check("FinishLine triggers once and enters Finished state",
-                firstTrigger && !duplicateTrigger
-                && raceManager.CurrentState == RaceState.Finished
-                && !playerBoat.ControlEnabled
-                && Mathf.Abs(raceManager.CompletionTime - 12.35f) < 0.01f
-                && Mathf.Abs(raceManager.RaceProgress - 1f) < 0.001f,
-                $"first={firstTrigger}, duplicate={duplicateTrigger}, state={raceManager.CurrentState}, completion={raceManager.CompletionTime:F3}s");
+            // The physical gate sequence and results are exercised by the Play Mode validator.
+            bool checkpointLayoutReady = raceManager.Checkpoints != null && raceManager.Checkpoints.Count == 5;
+            Check("Five checkpoints configured and skipped checkpoints reject finish",
+                checkpointLayoutReady && !finishLine.CheckBoatFinish(boatCollider)
+                && !finishLine.HasTriggered && raceManager.CurrentState == RaceState.Racing,
+                $"checkpoints={raceManager.Checkpoints?.Count ?? 0}, finish={finishLine.HasTriggered}");
 
-            // 5. Replay resets correctly
-            raceUi.RestartButton.onClick.Invoke();
+            raceManager.RestartRace();
             float distFromStart = Vector3.Distance(playerBoat.transform.position, startPos);
             Check("Replay resets state, timer, progress, boat pose, finish trigger, and UI",
                 raceManager.CurrentState == RaceState.Countdown

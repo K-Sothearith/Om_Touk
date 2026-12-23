@@ -24,13 +24,20 @@ namespace OmTouk.Gameplay
         // Runs when any collider enters the finish gate trigger and passes it to CheckBoatFinish so it only counts once.
         void OnTriggerEnter(Collider other)
         {
+            AiBoatController opponent = other.GetComponentInParent<AiBoatController>();
+            if (opponent != null)
+            {
+                raceManager?.FinishOpponent(opponent);
+                return;
+            }
+
             CheckBoatFinish(other);
         }
 
         // Checks if the object crossing the gate is the player boat during active Racing, then tells RaceManager to finish the race.
         public bool CheckBoatFinish(Collider other)
         {
-            if (_hasTriggered || other == null) return false;
+            if (_hasTriggered || other == null || other.GetComponentInParent<AiBoatController>() != null) return false;
 
             if (raceManager == null) raceManager = FindFirstObjectByType<RaceManager>();
             if (raceManager == null || raceManager.CurrentState != RaceState.Racing) return false;
@@ -41,10 +48,11 @@ namespace OmTouk.Gameplay
             Player_controller expected = targetBoat != null ? targetBoat : raceManager.playerBoat;
             if (expected != null && hitBoat != expected) return false;
 
-            _hasTriggered = true;
             raceManager.CompleteRace();
-            return true;
+            return _hasTriggered;
         }
+
+        internal void MarkPlayerFinished() => _hasTriggered = true;
 
         // Clears the triggered lock so the finish line works again after clicking Restart.
         public void ResetTrigger()

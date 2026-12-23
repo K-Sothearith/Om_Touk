@@ -1,0 +1,5 @@
+Paddle Splash.wav
+Adapted from “Paddles rowing on a calm water stream” by brunoboselli.
+Source https://freesound.org/people/brunoboselli/sounds/249707/
+License CC0 1.0 https://creativecommons.org/publicdomain/zero/1.0/
+Excerpt from the public Freesound preview, converted to mono, filtered, and faded.

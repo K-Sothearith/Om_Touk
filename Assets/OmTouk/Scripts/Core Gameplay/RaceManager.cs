@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Unity.Mathematics;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -16,7 +17,7 @@ namespace OmTouk.Gameplay
         Finished
     }
 
-    public class RaceManager : MonoBehaviour
+    public partial class RaceManager : MonoBehaviour
     {
         [Header("Scene Links")]
         public Player_controller playerBoat;
@@ -24,6 +25,17 @@ namespace OmTouk.Gameplay
         public FinishLine finishLine;
         public RaceCountdownFinishUI raceUi;
         public RiverEnvironment riverEnvironment;
+
+        [Header("AI Opponents")]
+        [SerializeField] AiBoatController opponentPrefab;
+        [SerializeField] SplineContainer[] opponentRoutes;
+
+        const float StartingLaneSpacing = 6f;
+
+        readonly AiPersonality[] _personalities =
+            { AiPersonality.Aggressive, AiPersonality.Balanced, AiPersonality.Technical };
+        readonly AiBoatController[] _opponents = new AiBoatController[3];
+        readonly SplineContainer[] _routePool = new SplineContainer[5];
 
         [Header("Race Settings")]
         [Min(1f)] public float countdownDuration = 3f;
@@ -65,6 +77,7 @@ namespace OmTouk.Gameplay
         public event Action<float, float, float> OnProgressUpdated;
         public event Action<float, float, bool> OnRaceFinished;
         public event Action OnRaceReset;
+        public event Action<AiBoatController> OnOpponentFinished;
 
         void Awake()
         {
@@ -130,6 +143,8 @@ namespace OmTouk.Gameplay
             FindMissingLinks();
             CacheCourseSplineMetrics();
             ResetBoatAndFinishGate();
+            ResetOpponents();
+            InitializeRacers();
 
             ElapsedTime = 0f;
             CompletionTime = 0f;
@@ -202,6 +217,9 @@ namespace OmTouk.Gameplay
                 playerBoat.SetControlEnabled(false);
             }
 
+            foreach (RacerProgress racer in _racers)
+                racer.StuckSeconds = 0f;
+            _recoveryTick = 0f;
             SetState(RaceState.Paused);
             raceUi?.ShowPausePanel();
             RefreshUi();
@@ -238,7 +256,10 @@ namespace OmTouk.Gameplay
         // Stops the race timer when the boat crosses the finish line, saves the actual finish time, locks controls, and opens the Finish Panel.
         public void CompleteRace()
         {
-            if (CurrentState != RaceState.Racing) return;
+            RacerProgress racer = playerBoat != null ? FindRacer(playerBoat.Body) : null;
+            if (!CanFinish(racer)) return;
+            MarkFinished(racer);
+            finishLine?.MarkPlayerFinished();
 
             Time.timeScale = 1f;
             CompletionTime = ElapsedTime;
@@ -323,7 +344,7 @@ namespace OmTouk.Gameplay
 
             Vector3 finishWorldPos = finishLine != null
                 ? finishLine.transform.position
-                : new Vector3(43f, 0f, 3803f);
+                : (Vector3)container.EvaluatePosition(1f);
 
             _startStationMeters = ProjectWorldPointToSplineMeters(container, spline, _splineLength, startWorldPos);
             _finishStationMeters = ProjectWorldPointToSplineMeters(container, spline, _splineLength, finishWorldPos);
@@ -418,6 +439,74 @@ namespace OmTouk.Gameplay
             RefreshUi();
         }
 
+        void ResetOpponents()
+        {
+            if (!Application.isPlaying || opponentPrefab == null || playerBoat == null) return;
+            if (opponentRoutes == null || opponentRoutes.Length != _routePool.Length)
+            {
+                Debug.LogError("AI opponents need five configured racing routes.", this);
+                return;
+            }
+
+            for (int i = 0; i < _routePool.Length; i++)
+            {
+                SplineContainer route = opponentRoutes[i];
+                if (route == null || route.Splines.Count != 1 || route.Spline.Count < 2
+                    || route.Spline.Closed || route.CalculateLength() < 1f
+                    || Array.IndexOf(opponentRoutes, route) != i)
+                {
+                    Debug.LogError("AI opponent routes must be distinct, open splines with at least two knots.", this);
+                    return;
+                }
+                _routePool[i] = route;
+            }
+
+            for (int i = 0; i < _opponents.Length; i++)
+            {
+                int selected = UnityEngine.Random.Range(i, _routePool.Length);
+                (_routePool[i], _routePool[selected]) = (_routePool[selected], _routePool[i]);
+            }
+
+            // Draw personalities independently from the lane-sorted route draw.
+            for (int i = _personalities.Length - 1; i > 0; i--)
+            {
+                int selected = UnityEngine.Random.Range(0, i + 1);
+                (_personalities[i], _personalities[selected]) = (_personalities[selected], _personalities[i]);
+            }
+
+            Rigidbody playerBody = playerBoat.Body;
+            Quaternion rotation = playerBody.rotation;
+            Vector3 laneRight = rotation * Vector3.right;
+            // Assign the drawn routes left to right so opponents do not cross at launch.
+            Array.Sort(_routePool, 0, _opponents.Length, Comparer<SplineContainer>.Create((left, right) =>
+                Vector3.Dot((Vector3)left.EvaluatePosition(0f), laneRight)
+                    .CompareTo(Vector3.Dot((Vector3)right.EvaluatePosition(0f), laneRight))));
+
+            for (int i = 0; i < _opponents.Length; i++)
+            {
+                if (_opponents[i] == null)
+                {
+                    _opponents[i] = Instantiate(opponentPrefab, transform);
+                }
+
+                // The player occupies the second slot from the port side.
+                int laneOffset = i == 0 ? -1 : i;
+                Vector3 start = playerBody.position + laneRight * (laneOffset * StartingLaneSpacing);
+                _opponents[i].ResetForRace(this, i + 1, _routePool[i], start, rotation, _personalities[i]);
+            }
+        }
+
+        internal void FinishOpponent(AiBoatController opponent)
+        {
+            if (opponent == null || !opponent.TryGetComponent(out Player_controller boat)) return;
+            RacerProgress racer = FindRacer(boat.Body);
+            if (!CanFinish(racer) || racer.Opponent != opponent) return;
+
+            MarkFinished(racer);
+            opponent.Finish(ElapsedTime);
+            OnOpponentFinished?.Invoke(opponent);
+        }
+
         void ResetBoatAndFinishGate()
         {
             finishLine?.ResetTrigger();
@@ -494,7 +583,7 @@ namespace OmTouk.Gameplay
 
         void FindMissingLinks()
         {
-            if (playerBoat == null) playerBoat = FindFirstObjectByType<Player_controller>();
+            if (playerBoat == null) playerBoat = Player_controller.FindPlayerBoat();
             if (followCamera == null) followCamera = FindFirstObjectByType<BoatFollowCamera>();
             if (finishLine == null) finishLine = FindFirstObjectByType<FinishLine>();
             if (raceUi == null) raceUi = FindFirstObjectByType<RaceCountdownFinishUI>();
