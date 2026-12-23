@@ -11,20 +11,11 @@ namespace OmTouk.Gameplay
 {
     public partial class RaceCountdownFinishUI : MonoBehaviour
     {
-        static readonly Color PanelBg = new Color(0.08f, 0.11f, 0.15f, 0.92f);
-        static readonly Color InnerCardBg = new Color(0.11f, 0.16f, 0.22f, 0.96f);
-        static readonly Color ScrimBg = new Color(0.03f, 0.05f, 0.08f, 0.72f);
         static readonly Color GoldColor = new Color(0.94f, 0.75f, 0.27f, 1f);
         static readonly Color GoGreenColor = new Color(0.29f, 0.85f, 0.54f, 1f);
         static readonly Color MissRedColor = new Color(0.92f, 0.36f, 0.32f, 1f);
-        static readonly Color RedRibbonColor = new Color(0.75f, 0.22f, 0.20f, 1f);
-        static readonly Color KeycapBg = new Color(0.19f, 0.25f, 0.32f, 1f);
-        static readonly Color KeycapBorder = new Color(0.94f, 0.75f, 0.27f, 0.65f);
-        static readonly Color ButtonBorder = new Color(0.55f, 0.39f, 0.10f, 1f);
-        static readonly Color ButtonBorderFocused = new Color(1.00f, 0.89f, 0.52f, 1f);
-        static readonly Color MainMenuScrimBg = new Color(0.03f, 0.05f, 0.08f, 0.44f);
-        static readonly Color TutorialScrimBg = new Color(0.03f, 0.05f, 0.08f, 0.78f);
-        static readonly Color QuitButtonBg = new Color(0.24f, 0.14f, 0.16f, 0.96f);
+        static readonly Color PrimaryGlassEdge = new Color32(165, 218, 245, 154);
+        static readonly Color ButtonBorderFocused = new Color32(208, 241, 255, 246);
         static readonly Color TextWhite = new Color(0.97f, 0.97f, 0.95f, 1f);
         static readonly Color TextGray = new Color(0.74f, 0.80f, 0.85f, 1f);
 
@@ -124,7 +115,7 @@ namespace OmTouk.Gameplay
         [SerializeField] FinishResultRow[] finishResultRows;
         [SerializeField] Text finishCoinsText;
 
-        [Header("Main Menu Glassmorphism")]
+        [Header("Overlay Glass Theme")]
         [Range(0f, 1f)] public float menuGlassBlurRadius = 0.72f;
         [Range(0f, 1f)] public float menuGlassTintAlpha = 0.24f;
 
@@ -132,7 +123,6 @@ namespace OmTouk.Gameplay
         static Sprite s_FallbackFill;
         static Sprite s_FallbackBorder;
         static Sprite s_FallbackCoinIcon;
-        static Sprite s_GlassVeilSprite;
 
         Volume _menuBlurVolume;
         VolumeProfile _menuBlurProfile;
@@ -455,7 +445,7 @@ namespace OmTouk.Gameplay
         public void HideMainMenuPanel()
         {
             if (mainMenuPanelRoot != null) mainMenuPanelRoot.SetActive(false);
-            SetMenuGlassBlurActive(IsPausePanelVisible || IsFinishPanelVisible);
+            SetMenuGlassBlurActive(IsPausePanelVisible || IsFinishPanelVisible || IsHowToPlayVisible);
         }
 
         public void ShowHowToPlayPanel(bool openedFromPause)
@@ -467,7 +457,6 @@ namespace OmTouk.Gameplay
             _howToPlayOpenedFrame = Time.frameCount;
 
             if (mainMenuPanelRoot != null) mainMenuPanelRoot.SetActive(false);
-            SetMenuGlassBlurActive(false);
             if (pausePanelRoot != null) pausePanelRoot.SetActive(false);
             if (finishPanelRoot != null) finishPanelRoot.SetActive(false);
 
@@ -480,6 +469,7 @@ namespace OmTouk.Gameplay
             ConfigureHowToPlayNavigation(!openedFromPause);
 
             howToPlayPanelRoot.SetActive(true);
+            SetMenuGlassBlurActive(true);
             RefreshLayout(howToPlayCardRect);
             SelectButton(howToPlayBackButton);
         }
@@ -487,6 +477,7 @@ namespace OmTouk.Gameplay
         public void HideHowToPlayPanel()
         {
             if (howToPlayPanelRoot != null) howToPlayPanelRoot.SetActive(false);
+            SetMenuGlassBlurActive(IsMainMenuVisible || IsPausePanelVisible || IsFinishPanelVisible);
         }
 
         public void CloseHowToPlayToPrevious()
@@ -547,7 +538,7 @@ namespace OmTouk.Gameplay
         public void HidePausePanel()
         {
             if (pausePanelRoot != null) pausePanelRoot.SetActive(false);
-            SetMenuGlassBlurActive(IsMainMenuVisible || IsFinishPanelVisible);
+            SetMenuGlassBlurActive(IsMainMenuVisible || IsFinishPanelVisible || IsHowToPlayVisible);
         }
 
         public void ShowFinishPanel(float completionSeconds, float bestSeconds, bool isNewBest, int attemptNumber)
@@ -619,7 +610,7 @@ namespace OmTouk.Gameplay
         public void HideFinishPanel()
         {
             if (finishPanelRoot != null) finishPanelRoot.SetActive(false);
-            SetMenuGlassBlurActive(IsMainMenuVisible || IsPausePanelVisible);
+            SetMenuGlassBlurActive(IsMainMenuVisible || IsPausePanelVisible || IsHowToPlayVisible);
             if (inputHintsRoot != null && !IsMainMenuVisible) inputHintsRoot.SetActive(true);
         }
 
@@ -771,6 +762,7 @@ namespace OmTouk.Gameplay
                 CreateHowToPlayPanel(rootRect);
                 CreatePausePanel(rootRect);
                 CreateFinishPanel(rootRect);
+                ApplyOverlayGlassTheme();
                 CollectManagedButtons();
                 ConfigureAllNavigation();
                 HookButtons();
@@ -980,7 +972,7 @@ namespace OmTouk.Gameplay
                 if (borderTransform == null) continue;
                 Image borderImg = borderTransform.GetComponent<Image>();
                 if (borderImg == null) continue;
-                borderImg.color = btn.gameObject == selected ? ButtonBorderFocused : ButtonBorder;
+                borderImg.color = btn.gameObject == selected ? ButtonBorderFocused : GetButtonBorder(btn);
             }
         }
 
@@ -1021,7 +1013,6 @@ namespace OmTouk.Gameplay
 
         void CreateMainMenuPanel(RectTransform parent)
         {
-            // Full-screen translucent glassmorphism veil — no card box or border.
             GameObject backdrop = new GameObject("MainMenuPanel", typeof(RectTransform), typeof(Image));
             backdrop.transform.SetParent(parent, false);
             mainMenuPanelRoot = backdrop;
@@ -1032,13 +1023,6 @@ namespace OmTouk.Gameplay
             backdropRect.offsetMin = Vector2.zero;
             backdropRect.offsetMax = Vector2.zero;
 
-            Image glassVeil = backdrop.GetComponent<Image>();
-            glassVeil.sprite = GetGlassVeilSprite();
-            glassVeil.type = Image.Type.Simple;
-            glassVeil.color = new Color(1f, 1f, 1f, Mathf.Clamp01(menuGlassTintAlpha + 0.48f));
-            glassVeil.raycastTarget = true;
-
-            // Invisible centered layout container so existing refresh helpers keep working without any card box.
             GameObject contentGo = new GameObject("MainMenuContent", typeof(RectTransform));
             contentGo.transform.SetParent(backdropRect, false);
             RectTransform content = contentGo.GetComponent<RectTransform>();
@@ -1048,7 +1032,6 @@ namespace OmTouk.Gameplay
             content.offsetMax = Vector2.zero;
             mainMenuCardRect = content;
 
-            // Extracted directly from the original Main Menu card: title, description, divider line, and three styled buttons (no card box, ribbon, or footer).
             Text titleTxt = CreateText("MainMenuTitleText", content, "OM TOUK", 64, FontStyle.Bold,
                 GoldColor, TextAnchor.MiddleCenter, new Vector2(0.1f, 0.675f), new Vector2(0.9f, 0.825f),
                 Vector2.zero, Vector2.zero);
@@ -1069,18 +1052,18 @@ namespace OmTouk.Gameplay
                 descShadow.effectDistance = new Vector2(1.5f, -1.5f);
             }
 
-            CreateSolidBox("MainMenuDivider", content, new Color(0.94f, 0.75f, 0.27f, 0.55f),
+            CreateSolidBox("MainMenuDivider", content, HudStroke,
                 new Vector2(0.5f, 0.615f), new Vector2(0.5f, 0.615f), new Vector2(0.5f, 0.5f),
                 Vector2.zero, new Vector2(360f, 2f));
 
             playButton = CreateStyledButton("PlayButton", content, "PLAY",
-                new Vector2(0.5f, 0.510f), new Vector2(340f, 64f), GoldColor, new Color(0.08f, 0.10f, 0.14f, 1f));
+                new Vector2(0.5f, 0.510f), new Vector2(340f, 64f));
 
             howToPlayButton = CreateStyledButton("HowToPlayButton", content, "HOW TO PLAY",
-                new Vector2(0.5f, 0.438f), new Vector2(340f, 56f), InnerCardBg, TextWhite);
+                new Vector2(0.5f, 0.438f), new Vector2(340f, 56f));
 
             quitButton = CreateStyledButton("QuitButton", content, "QUIT",
-                new Vector2(0.5f, 0.370f), new Vector2(340f, 54f), QuitButtonBg, TextWhite);
+                new Vector2(0.5f, 0.370f), new Vector2(340f, 54f));
 
             backdrop.SetActive(false);
         }
@@ -1118,39 +1101,6 @@ namespace OmTouk.Gameplay
             }
         }
 
-        static Sprite GetGlassVeilSprite()
-        {
-            if (s_GlassVeilSprite != null) return s_GlassVeilSprite;
-
-            const int w = 4;
-            const int h = 128;
-            Texture2D tex = new Texture2D(w, h, TextureFormat.RGBA32, false)
-            {
-                wrapMode = TextureWrapMode.Clamp,
-                filterMode = FilterMode.Bilinear
-            };
-
-            Color top = new Color(0.84f, 0.92f, 0.98f, 0.14f);
-            Color mid = new Color(0.08f, 0.16f, 0.24f, 0.24f);
-            Color bot = new Color(0.04f, 0.09f, 0.15f, 0.42f);
-
-            for (int y = 0; y < h; y++)
-            {
-                float t = y / (float)(h - 1);
-                Color c = t < 0.45f
-                    ? Color.Lerp(bot, mid, t / 0.45f)
-                    : Color.Lerp(mid, top, (t - 0.45f) / 0.55f);
-                for (int x = 0; x < w; x++)
-                {
-                    tex.SetPixel(x, y, c);
-                }
-            }
-
-            tex.Apply();
-            s_GlassVeilSprite = Sprite.Create(tex, new Rect(0f, 0f, w, h), new Vector2(0.5f, 0.5f), 100f);
-            return s_GlassVeilSprite;
-        }
-
         void CreateHowToPlayPanel(RectTransform parent)
         {
             GameObject backdrop = new GameObject("HowToPlayPanel", typeof(RectTransform), typeof(Image));
@@ -1162,14 +1112,13 @@ namespace OmTouk.Gameplay
             backdropRect.anchorMax = Vector2.one;
             backdropRect.offsetMin = Vector2.zero;
             backdropRect.offsetMax = Vector2.zero;
-            backdrop.GetComponent<Image>().color = TutorialScrimBg;
 
             RectTransform card = CreateBox("HowToPlayCard", backdropRect,
                 new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
-                Vector2.zero, new Vector2(960f, 670f), PanelBg, GoldColor);
+                Vector2.zero, new Vector2(960f, 670f), Color.white, HudStroke);
             howToPlayCardRect = card;
 
-            RectTransform ribbon = CreateSolidBox("TutorialHeaderRibbon", card, RedRibbonColor,
+            RectTransform ribbon = CreateSolidBox("TutorialHeaderRibbon", card, Color.clear,
                 new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f),
                 new Vector2(0f, -12f), new Vector2(-32f, 36f));
 
@@ -1183,7 +1132,7 @@ namespace OmTouk.Gameplay
             // 1. Objective card
             RectTransform objectiveBox = CreateBox("ObjectiveCard", card,
                 new Vector2(0.5f, 0.70f), new Vector2(0.5f, 0.70f), new Vector2(0.5f, 0.5f),
-                Vector2.zero, new Vector2(860f, 92f), InnerCardBg, KeycapBorder);
+                Vector2.zero, new Vector2(860f, 92f), Color.white, HudStroke);
 
             CreateText("ObjectiveLabel", objectiveBox, "OBJECTIVE", 13, FontStyle.Bold,
                 GoldColor, TextAnchor.UpperLeft, new Vector2(0f, 1f), new Vector2(1f, 1f),
@@ -1212,7 +1161,7 @@ namespace OmTouk.Gameplay
             // 3. Timing & Tips card
             RectTransform tipsBox = CreateBox("TipsCard", card,
                 new Vector2(0.5f, 0.225f), new Vector2(0.5f, 0.225f), new Vector2(0.5f, 0.5f),
-                Vector2.zero, new Vector2(860f, 114f), InnerCardBg, KeycapBorder);
+                Vector2.zero, new Vector2(860f, 114f), Color.white, HudStroke);
 
             CreateText("TipsLabel", tipsBox, "PADDLE TIMING & RACING TIPS", 13, FontStyle.Bold,
                 GoldColor, TextAnchor.UpperLeft, new Vector2(0f, 1f), new Vector2(1f, 1f),
@@ -1229,10 +1178,10 @@ namespace OmTouk.Gameplay
                 new Vector2(24f, 0f), new Vector2(-24f, 0f));
 
             howToPlayBackButton = CreateStyledButton("HowToPlayBackButton", card, "BACK",
-                new Vector2(0.35f, 0.085f), new Vector2(240f, 54f), InnerCardBg, TextWhite);
+                new Vector2(0.35f, 0.085f), new Vector2(240f, 54f));
 
             howToPlayPlayButton = CreateStyledButton("HowToPlayPlayButton", card, "START RACE",
-                new Vector2(0.65f, 0.085f), new Vector2(240f, 54f), GoldColor, new Color(0.08f, 0.10f, 0.14f, 1f));
+                new Vector2(0.65f, 0.085f), new Vector2(240f, 54f));
 
             backdrop.SetActive(false);
         }
@@ -1241,11 +1190,11 @@ namespace OmTouk.Gameplay
         {
             RectTransform row = CreateBox(name, parent,
                 anchorCenter, anchorCenter, new Vector2(0.5f, 0.5f),
-                Vector2.zero, new Vector2(420f, 76f), InnerCardBg, KeycapBorder);
+                Vector2.zero, new Vector2(420f, 76f), Color.white, HudStroke);
 
             RectTransform keyBadge = CreateBox("KeyBadge", row,
                 new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f),
-                new Vector2(14f, 0f), new Vector2(150f, 44f), KeycapBg, GoldColor);
+                new Vector2(14f, 0f), new Vector2(150f, 44f), HudSurface, HudStroke);
 
             CreateText("KeyText", keyBadge, keyLabel, 14, FontStyle.Bold,
                 GoldColor, TextAnchor.MiddleCenter, Vector2.zero, Vector2.one,
@@ -1264,7 +1213,7 @@ namespace OmTouk.Gameplay
         {
             RectTransform pill = CreateBox(name, parent,
                 anchorCenter, anchorCenter, new Vector2(0.5f, 0.5f),
-                Vector2.zero, new Vector2(252f, 32f), KeycapBg, accentColor);
+                Vector2.zero, new Vector2(252f, 32f), HudSurface, HudStroke);
 
             CreateText("PillText", pill, label, 14, FontStyle.Bold,
                 accentColor, TextAnchor.MiddleCenter, Vector2.zero, Vector2.one,
@@ -1273,7 +1222,6 @@ namespace OmTouk.Gameplay
 
         void CreatePausePanel(RectTransform parent)
         {
-            // Full-screen translucent glassmorphism veil matching Main Menu (no card box, ribbon, or border).
             GameObject backdrop = new GameObject("PausePanel", typeof(RectTransform), typeof(Image));
             backdrop.transform.SetParent(parent, false);
             pausePanelRoot = backdrop;
@@ -1284,13 +1232,6 @@ namespace OmTouk.Gameplay
             backdropRect.offsetMin = Vector2.zero;
             backdropRect.offsetMax = Vector2.zero;
 
-            Image glassVeil = backdrop.GetComponent<Image>();
-            glassVeil.sprite = GetGlassVeilSprite();
-            glassVeil.type = Image.Type.Simple;
-            glassVeil.color = new Color(1f, 1f, 1f, Mathf.Clamp01(menuGlassTintAlpha + 0.48f));
-            glassVeil.raycastTarget = true;
-
-            // Invisible centered layout container so layout refresh helpers keep working without a card box.
             GameObject contentGo = new GameObject("PauseContent", typeof(RectTransform));
             contentGo.transform.SetParent(backdropRect, false);
             RectTransform content = contentGo.GetComponent<RectTransform>();
@@ -1320,28 +1261,27 @@ namespace OmTouk.Gameplay
                 statusShadow.effectDistance = new Vector2(1.5f, -1.5f);
             }
 
-            CreateSolidBox("PauseDivider", content, new Color(0.94f, 0.75f, 0.27f, 0.55f),
+            CreateSolidBox("PauseDivider", content, HudStroke,
                 new Vector2(0.5f, 0.615f), new Vector2(0.5f, 0.615f), new Vector2(0.5f, 0.5f),
                 Vector2.zero, new Vector2(360f, 2f));
 
             resumeButton = CreateStyledButton("ResumeButton", content, "RESUME RACE",
-                new Vector2(0.5f, 0.510f), new Vector2(340f, 60f), GoldColor, new Color(0.08f, 0.10f, 0.14f, 1f));
+                new Vector2(0.5f, 0.510f), new Vector2(340f, 60f));
 
             pauseRestartButton = CreateStyledButton("PauseRestartButton", content, "RESTART RACE",
-                new Vector2(0.5f, 0.440f), new Vector2(340f, 52f), InnerCardBg, TextWhite);
+                new Vector2(0.5f, 0.440f), new Vector2(340f, 52f));
 
             pauseHowToPlayButton = CreateStyledButton("PauseHowToPlayButton", content, "HOW TO PLAY",
-                new Vector2(0.5f, 0.375f), new Vector2(340f, 52f), InnerCardBg, TextWhite);
+                new Vector2(0.5f, 0.375f), new Vector2(340f, 52f));
 
             pauseMainMenuButton = CreateStyledButton("PauseMainMenuButton", content, "MAIN MENU",
-                new Vector2(0.5f, 0.310f), new Vector2(340f, 52f), QuitButtonBg, TextWhite);
+                new Vector2(0.5f, 0.310f), new Vector2(340f, 52f));
 
             backdrop.SetActive(false);
         }
 
         void CreateFinishPanel(RectTransform parent)
         {
-            // Full-screen translucent glassmorphism veil matching Main Menu & Pause (no outer card box, ribbon, or border).
             GameObject backdrop = new GameObject("FinishPanel", typeof(RectTransform), typeof(Image));
             backdrop.transform.SetParent(parent, false);
             finishPanelRoot = backdrop;
@@ -1352,13 +1292,6 @@ namespace OmTouk.Gameplay
             backdropRect.offsetMin = Vector2.zero;
             backdropRect.offsetMax = Vector2.zero;
 
-            Image glassVeil = backdrop.GetComponent<Image>();
-            glassVeil.sprite = GetGlassVeilSprite();
-            glassVeil.type = Image.Type.Simple;
-            glassVeil.color = new Color(1f, 1f, 1f, Mathf.Clamp01(menuGlassTintAlpha + 0.48f));
-            glassVeil.raycastTarget = true;
-
-            // Invisible centered layout container so layout refresh helpers keep working without an outer card box.
             GameObject contentGo = new GameObject("FinishContent", typeof(RectTransform));
             contentGo.transform.SetParent(backdropRect, false);
             RectTransform content = contentGo.GetComponent<RectTransform>();
@@ -1389,14 +1322,13 @@ namespace OmTouk.Gameplay
                 recordShadow.effectDistance = new Vector2(1.5f, -1.5f);
             }
 
-            CreateSolidBox("FinishDivider", content, new Color(0.94f, 0.75f, 0.27f, 0.55f),
+            CreateSolidBox("FinishDivider", content, HudStroke,
                 new Vector2(0.5f, 0.615f), new Vector2(0.5f, 0.615f), new Vector2(0.5f, 0.5f),
                 Vector2.zero, new Vector2(360f, 2f));
 
-            // Keep CompletionTimeCard's border, styled with translucent frosted glass fill.
             RectTransform timeCard = CreateBox("CompletionTimeCard", content,
                 new Vector2(0.5f, 0.490f), new Vector2(0.5f, 0.490f), new Vector2(0.5f, 0.5f),
-                Vector2.zero, new Vector2(600f, 148f), new Color(0.08f, 0.14f, 0.21f, 0.50f), KeycapBorder);
+                Vector2.zero, new Vector2(600f, 148f), Color.white, HudStroke);
 
             finishTimeLabelText = CreateText("FinishTimeLabelText", timeCard, "COMPLETION TIME", 15, FontStyle.Bold,
                 TextGray, TextAnchor.UpperCenter, new Vector2(0f, 0.74f), new Vector2(1f, 0.96f),
@@ -1426,12 +1358,12 @@ namespace OmTouk.Gameplay
 
             // Consistent 44px horizontal gap between Restart Race and Main Menu across all resolutions.
             restartButton = CreateStyledButton("RestartButton", content, "RESTART RACE",
-                new Vector2(0.5f, 0.140f), new Vector2(264f, 58f), GoldColor, new Color(0.08f, 0.10f, 0.14f, 1f));
+                new Vector2(0.5f, 0.140f), new Vector2(264f, 58f));
             restartButton.GetComponent<RectTransform>().anchoredPosition = new Vector2(-154f, 0f);
             restartButtonText = restartButton.GetComponentInChildren<Text>();
 
             finishMainMenuButton = CreateStyledButton("FinishMainMenuButton", content, "MAIN MENU",
-                new Vector2(0.5f, 0.140f), new Vector2(264f, 58f), InnerCardBg, TextWhite);
+                new Vector2(0.5f, 0.140f), new Vector2(264f, 58f));
             finishMainMenuButton.GetComponent<RectTransform>().anchoredPosition = new Vector2(154f, 0f);
 
             backdrop.SetActive(false);
@@ -1441,10 +1373,10 @@ namespace OmTouk.Gameplay
         {
             RectTransform panel = CreateBox("RaceResults", content,
                 new Vector2(0.5f, 0.19f), new Vector2(0.5f, 0.39f), new Vector2(0.5f, 0.5f),
-                Vector2.zero, new Vector2(600f, 0f), new Color(0.08f, 0.14f, 0.21f, 0.50f), KeycapBorder);
-            panel.GetComponent<Image>().raycastTarget = false;
+                Vector2.zero, new Vector2(600f, 0f), Color.white, HudStroke);
+            ApplyGlassSurface(panel);
 
-            CreateText("ResultsHeading", panel, "RACE RESULTS", 16, FontStyle.Bold, GoldColor,
+            CreateText("ResultsHeading", panel, "RACE RESULTS", 16, FontStyle.Bold, HudMuted,
                 TextAnchor.MiddleLeft, new Vector2(0f, 0.77f), new Vector2(0.6f, 1f),
                 new Vector2(22f, 0f), Vector2.zero);
             finishCoinsText = CreateText("ResultsCoins", panel, string.Empty, 15, FontStyle.Bold, GoldColor,
@@ -1473,26 +1405,16 @@ namespace OmTouk.Gameplay
             }
         }
 
-        Button CreateStyledButton(string name, RectTransform parent, string label, Vector2 anchorPos, Vector2 size, Color bgColor, Color labelColor)
+        Button CreateStyledButton(string name, RectTransform parent, string label, Vector2 anchorPos, Vector2 size)
         {
-            // Keep targetGraphic white so Selectable ColorBlock tints do not double-multiply bgColor.
             RectTransform btnRect = CreateBox(name, parent,
                 anchorPos, anchorPos, new Vector2(0.5f, 0.5f),
-                Vector2.zero, size, Color.white, ButtonBorder);
+                Vector2.zero, size, Color.white, HudStroke);
 
             Button btn = btnRect.gameObject.AddComponent<Button>();
-            ColorBlock cb = btn.colors;
-            cb.normalColor = bgColor;
-            cb.highlightedColor = Color.Lerp(bgColor, Color.white, 0.22f);
-            cb.pressedColor = Color.Lerp(bgColor, Color.black, 0.20f);
-            cb.selectedColor = Color.Lerp(bgColor, GoldColor, bgColor.r > 0.7f ? 0.15f : 0.26f);
-            cb.colorMultiplier = 1f;
-            cb.fadeDuration = 0.08f;
-            btn.colors = cb;
             btn.targetGraphic = btnRect.GetComponent<Image>();
-
             CreateText(name + "Text", btnRect, label, 20, FontStyle.Bold,
-                labelColor, TextAnchor.MiddleCenter, Vector2.zero, Vector2.one,
+                HudText, TextAnchor.MiddleCenter, Vector2.zero, Vector2.one,
                 Vector2.zero, Vector2.zero);
 
             return btn;
