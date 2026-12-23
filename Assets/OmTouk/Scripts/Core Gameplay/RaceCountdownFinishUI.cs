@@ -55,6 +55,10 @@ namespace OmTouk.Gameplay
         public Text progressDistanceText;
         public Image progressFillImage;
 
+        [Header("Live Standings")]
+        public GameObject standingsPanelRoot;
+        public Text[] standingsRowTexts;
+
         [Header("Boat Telemetry & Rhythm Elements")]
         public GameObject telemetryPanelRoot;
         public Text speedValueText;
@@ -353,6 +357,42 @@ namespace OmTouk.Gameplay
             }
 
             _lastCoinCount = safeCollected;
+        }
+
+        public void UpdateStandingsDisplay(RaceState state, IReadOnlyList<RacerProgress> standings, float totalMeters)
+        {
+            if (standingsPanelRoot == null || standingsRowTexts == null) return;
+
+            bool visible = state == RaceState.Racing || state == RaceState.Paused;
+            standingsPanelRoot.SetActive(visible && standings != null);
+            if (!visible || standings == null) return;
+
+            float safeTotal = Mathf.Max(1f, totalMeters);
+            for (int i = 0; i < standingsRowTexts.Length; i++)
+            {
+                Text row = standingsRowTexts[i];
+                if (row == null) continue;
+                if (i >= standings.Count)
+                {
+                    row.gameObject.SetActive(false);
+                    continue;
+                }
+
+                RacerProgress racer = standings[i];
+                string boatName = racer.Boat == playerBoat ? "YOU" : $"BOAT {racer.RacerId}";
+                string progress = racer.HasFinished
+                    ? "FINISHED"
+                    : $"{Mathf.RoundToInt(Mathf.Clamp01(racer.DistanceCoveredMeters / safeTotal) * 100f)}%";
+                row.text = $"{FormatPlacement(i + 1)}    {boatName}    {progress}";
+                row.color = racer.Boat == playerBoat ? GoldColor : racer.HasFinished ? GoGreenColor : TextWhite;
+                row.gameObject.SetActive(true);
+            }
+        }
+
+        static string FormatPlacement(int place)
+        {
+            if (place % 100 >= 11 && place % 100 <= 13) return place + "TH";
+            return place + (place % 10 == 1 ? "ST" : place % 10 == 2 ? "ND" : place % 10 == 3 ? "RD" : "TH");
         }
 
         public void UpdateBoatTelemetry()
@@ -748,6 +788,8 @@ namespace OmTouk.Gameplay
                 && pauseMainMenuButton != null
                 && inputHintsRow != null)
             {
+                if (standingsPanelRoot == null)
+                    CreateStandingsBox((RectTransform)telemetryPanelRoot.transform.parent);
                 CollectManagedButtons();
                 ConfigureAllNavigation();
                 HookButtons();
@@ -789,6 +831,7 @@ namespace OmTouk.Gameplay
                 _managedButtons.Clear();
                 CreateTelemetryBox(rootRect);
                 CreateCoinBox(rootRect);
+                CreateStandingsBox(rootRect);
                 CreateTimerBox(rootRect);
                 CreateProgressBox(rootRect);
                 CreateCountdownBox(rootRect);
@@ -1173,6 +1216,30 @@ namespace OmTouk.Gameplay
             progressDistanceText = CreateText("ProgressDistanceText", box, "0 / 4,085 m", 12, FontStyle.Bold,
                 TextGray, TextAnchor.LowerRight, new Vector2(0f, 0f), new Vector2(1f, 0.36f),
                 new Vector2(16f, 6f), new Vector2(-16f, 0f));
+        }
+
+        void CreateStandingsBox(RectTransform parent)
+        {
+            RectTransform box = CreateBox("LiveStandingsPanel", parent,
+                new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f),
+                new Vector2(28f, -254f), new Vector2(284f, 164f), PanelBg, GoldColor);
+            standingsPanelRoot = box.gameObject;
+
+            CreateText("StandingsHeaderText", box, "LIVE STANDINGS", 13, FontStyle.Bold,
+                GoldColor, TextAnchor.UpperLeft, new Vector2(0f, 1f), new Vector2(1f, 1f),
+                new Vector2(16f, -30f), new Vector2(-16f, -10f));
+
+            standingsRowTexts = new Text[4];
+            for (int i = 0; i < standingsRowTexts.Length; i++)
+            {
+                float top = -34f - i * 29f;
+                standingsRowTexts[i] = CreateText($"StandingsRow{i + 1}", box, string.Empty, 14,
+                    FontStyle.Bold, TextWhite, TextAnchor.MiddleLeft,
+                    new Vector2(0f, 1f), new Vector2(1f, 1f),
+                    new Vector2(16f, top - 25f), new Vector2(-16f, top));
+            }
+
+            box.gameObject.SetActive(false);
         }
 
         void CreateCountdownBox(RectTransform parent)

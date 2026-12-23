@@ -46,6 +46,7 @@ namespace OmTouk.Gameplay
         static readonly float[] RecoveryLaneOffsets = { 0f, -5f, 5f, -10f, 10f, -15f, 15f };
 
         readonly List<RacerProgress> _racers = new List<RacerProgress>(4);
+        readonly List<RacerProgress> _standings = new List<RacerProgress>(4);
         readonly float[] _checkpointStations = new float[CheckpointCount];
         readonly Collider[] _recoveryHits = new Collider[32];
 
@@ -56,6 +57,33 @@ namespace OmTouk.Gameplay
         public IReadOnlyList<RaceCheckpoint> Checkpoints => checkpoints;
         public event Action<RacerProgress> OnCheckpointReached;
         public event Action<RacerProgress> OnRacerRecovered;
+
+        public IReadOnlyList<RacerProgress> GetStandings()
+        {
+            _standings.Clear();
+            _standings.AddRange(_racers);
+            _standings.Sort(CompareStandings);
+            return _standings;
+        }
+
+        static int CompareStandings(RacerProgress left, RacerProgress right)
+        {
+            if (left.HasFinished != right.HasFinished)
+                return left.HasFinished ? -1 : 1;
+
+            if (left.HasFinished)
+            {
+                int finishOrder = left.FinishTime.CompareTo(right.FinishTime);
+                if (finishOrder != 0) return finishOrder;
+            }
+            else
+            {
+                int distanceOrder = right.DistanceCoveredMeters.CompareTo(left.DistanceCoveredMeters);
+                if (distanceOrder != 0) return distanceOrder;
+            }
+
+            return left.RacerId.CompareTo(right.RacerId);
+        }
 
         void InitializeRacers()
         {
