@@ -158,8 +158,14 @@ namespace OmTouk.GameplayEditor
                 raceUi.countdownNumberText != null && raceUi.timerClockText != null &&
                 raceUi.progressPercentText != null && raceUi.speedValueText != null &&
                 raceUi.finishTimeValueText != null && raceUi.pausePanelRoot != null &&
-                raceUi.RestartButton != null && raceUi.ResumeButton != null && raceUi.pauseRestartButton != null,
-                "manager, boat, camera, spline, finish trigger, HUD and buttons");
+                raceUi.mainMenuPanelRoot != null && raceUi.howToPlayPanelRoot != null &&
+                raceUi.timerPanelRoot != null && !raceManager.autoStartOnPlay &&
+                raceUi.PlayButton != null && raceUi.HowToPlayButton != null && raceUi.QuitButton != null &&
+                raceUi.HowToPlayBackButton != null && raceUi.HowToPlayPlayButton != null &&
+                raceUi.RestartButton != null && raceUi.FinishMainMenuButton != null &&
+                raceUi.ResumeButton != null && raceUi.pauseRestartButton != null &&
+                raceUi.PauseHowToPlayButton != null && raceUi.PauseMainMenuButton != null,
+                "manager, boat, camera, spline, finish trigger, HUD, main menu, tutorial and buttons");
             int canvasCount = UnityEngine.Object.FindObjectsByType<Canvas>(FindObjectsInactive.Include, FindObjectsSortMode.None).Length;
             SerializedProperty debugHud = new SerializedObject(boat).FindProperty("showDebugHud");
             Check("Unified HUD is the only gameplay canvas",
@@ -236,6 +242,7 @@ namespace OmTouk.GameplayEditor
         bool _batch;
         string _resultPath;
         Gamepad _virtualPad;
+        Keyboard _virtualKb;
 
         public void Begin(bool batch, string resultPath)
         {
@@ -252,6 +259,11 @@ namespace OmTouk.GameplayEditor
             {
                 InputSystem.RemoveDevice(_virtualPad);
                 _virtualPad = null;
+            }
+            if (_virtualKb != null)
+            {
+                InputSystem.RemoveDevice(_virtualKb);
+                _virtualKb = null;
             }
             Time.timeScale = 1f;
         }
@@ -296,15 +308,75 @@ namespace OmTouk.GameplayEditor
             {
                 if (racer.Boat == boat) playerCheckpoints.Add(racer.LastCheckpointIndex);
             };
+            // 0. Verify Main Menu boot state, navigation links, How to Play overlay, and Quit listener
+            Vector3 spawnPos = boat.transform.position;
+            Check("Main menu shown on boot with HUD hidden and boat locked",
+                rm.CurrentState == RaceState.PreRace
+                && ui.IsMainMenuVisible
+                && !ui.IsHowToPlayVisible
+                && !ui.IsPausePanelVisible
+                && !ui.IsFinishPanelVisible
+                && !ui.IsGameplayHudVisible
+                && !boat.ControlEnabled
+                && Mathf.Abs(rm.ElapsedTime) < 0.001f,
+                $"state={rm.CurrentState}, mainMenu={ui.IsMainMenuVisible}, hud={ui.IsGameplayHudVisible}, control={boat.ControlEnabled}");
+
+            // Verify explicit keyboard/gamepad navigation cycle on Main Menu
+            bool mainNavOk = EventSystem.current != null
+                && EventSystem.current.currentSelectedGameObject == ui.PlayButton.gameObject
+                && ui.PlayButton.navigation.selectOnDown == ui.HowToPlayButton
+                && ui.HowToPlayButton.navigation.selectOnDown == ui.QuitButton
+                && ui.QuitButton.navigation.selectOnDown == ui.PlayButton
+                && ui.QuitButton.onClick.GetPersistentEventCount() > 0
+                && ui.FinishMainMenuButton.onClick.GetPersistentEventCount() > 0;
+            Check("Main menu keyboard/gamepad navigation and Quit binding ready",
+                mainNavOk,
+                $"selected='{EventSystem.current?.currentSelectedGameObject?.name}', quitListeners={ui.QuitButton.onClick.GetPersistentEventCount()}");
+
+            // Verify R hotkey does not launch a race from Main Menu
+            _virtualKb = InputSystem.AddDevice<Keyboard>();
+            InputSystem.QueueStateEvent(_virtualKb, new KeyboardState(Key.R));
+            yield return null;
+            InputSystem.QueueStateEvent(_virtualKb, new KeyboardState());
+            yield return null;
+            Check("Reset hotkey ignored on Main Menu",
+                rm.CurrentState == RaceState.PreRace && ui.IsMainMenuVisible,
+                $"state={rm.CurrentState}, mainMenu={ui.IsMainMenuVisible}");
+
+            // Verify How to Play opens and closes back to Main Menu cleanly (including ESC)
+            ui.HowToPlayButton.onClick.Invoke();
+            yield return null;
+            bool tutorialFromMenuOpen = ui.IsHowToPlayVisible
+                && !ui.IsMainMenuVisible
+                && ui.HowToPlayPlayButton.gameObject.activeSelf
+                && ui.howToPlayObjectiveText != null
+                && !string.IsNullOrWhiteSpace(ui.howToPlayObjectiveText.text);
+            ui.HowToPlayBackButton.onClick.Invoke();
+            yield return null;
+            bool tutorialBackOk = !ui.IsHowToPlayVisible && ui.IsMainMenuVisible;
+            ui.HowToPlayButton.onClick.Invoke();
+            yield return null;
+            InputSystem.QueueStateEvent(_virtualKb, new KeyboardState(Key.Escape));
+            yield return null;
+            InputSystem.QueueStateEvent(_virtualKb, new KeyboardState());
+            yield return null;
+            bool tutorialEscOk = !ui.IsHowToPlayVisible && ui.IsMainMenuVisible && rm.CurrentState == RaceState.PreRace;
+            Check("How to Play opens with instructions and closes via Back and ESC",
+                tutorialFromMenuOpen && tutorialBackOk && tutorialEscOk,
+                $"open={tutorialFromMenuOpen}, back={tutorialBackOk}, esc={tutorialEscOk}");
+
+            // Click PLAY on Main Menu to begin race countdown
+            ui.PlayButton.onClick.Invoke();
+            yield return null;
+
             Check("Four racers start at CP-0 with unique identities",
                 rm.Racers.Count == 4 && rm.Racers.All(racer => racer.LastCheckpointIndex == 0)
                 && rm.Racers.Select(racer => racer.RacerId).Distinct().Count() == 4,
                 $"racers={rm.Racers.Count}");
 
             // 1. Verify countdown locks boat
-            Vector3 spawnPos = boat.transform.position;
             Check("Countdown starts locked",
-                rm.CurrentState == RaceState.Countdown && !boat.ControlEnabled && ui.IsCountdownVisible && Mathf.Abs(rm.ElapsedTime) < 0.001f,
+                rm.CurrentState == RaceState.Countdown && !boat.ControlEnabled && ui.IsCountdownVisible && ui.IsGameplayHudVisible && !ui.IsMainMenuVisible && Mathf.Abs(rm.ElapsedTime) < 0.001f,
                 $"state={rm.CurrentState}, control={boat.ControlEnabled}, countdown='{ui.CountdownDisplayText}'");
 
             // Attempt steering/paddling during countdown — boat must not move
@@ -384,16 +456,42 @@ namespace OmTouk.GameplayEditor
                         && ui.IsPausePanelVisible
                         && Mathf.Abs(rm.ElapsedTime - prePauseTime) < 0.15f;
                     float pausedTime = rm.ElapsedTime;
-                    yield return new WaitForSecondsRealtime(0.15f);
-                    pausedStateOk &= Mathf.Abs(rm.ElapsedTime - pausedTime) < 0.001f;
+                    Vector3 pausedPlayerPos = boat.Body.position;
+                    Vector3 pausedPlayerVel = boat.Body.linearVelocity;
+                    AiBoatController firstAi = rm.Racers.Select(r => r.Opponent).FirstOrDefault(o => o != null);
+                    Vector3 pausedAiPos = firstAi != null ? firstAi.transform.position : Vector3.zero;
+                    QueuePadInput(1f, true);
+                    yield return new WaitForSecondsRealtime(0.25f);
+                    QueuePadInput(0f, false);
+                    float playerPauseDrift = Vector3.Distance(boat.Body.position, pausedPlayerPos);
+                    float aiPauseDrift = firstAi != null ? Vector3.Distance(firstAi.transform.position, pausedAiPos) : 0f;
+                    bool physicsFrozenOk = playerPauseDrift < 0.001f
+                        && aiPauseDrift < 0.001f
+                        && Vector3.Distance(boat.Body.linearVelocity, pausedPlayerVel) < 0.001f;
+                    pausedStateOk &= physicsFrozenOk && Mathf.Abs(rm.ElapsedTime - pausedTime) < 0.001f;
+
+                    // Verify Pause -> How to Play -> ESC returns to Pause without unpausing
+                    ui.PauseHowToPlayButton.onClick.Invoke();
+                    yield return null;
+                    bool pauseTutOpenOk = ui.IsHowToPlayVisible && !ui.IsPausePanelVisible
+                        && !ui.HowToPlayPlayButton.gameObject.activeSelf
+                        && rm.CurrentState == RaceState.Paused && Time.timeScale == 0f;
+                    InputSystem.QueueStateEvent(_virtualKb, new KeyboardState(Key.Escape));
+                    yield return null;
+                    InputSystem.QueueStateEvent(_virtualKb, new KeyboardState());
+                    yield return null;
+                    bool pauseTutBackOk = !ui.IsHowToPlayVisible && ui.IsPausePanelVisible
+                        && rm.CurrentState == RaceState.Paused && Time.timeScale == 0f
+                        && Mathf.Abs(rm.ElapsedTime - pausedTime) < 0.001f;
+
                     ui.ResumeButton.onClick.Invoke();
                     Time.timeScale = 3f;
                     bool resumedOk = rm.CurrentState == RaceState.Racing
                         && boat.ControlEnabled
                         && !ui.IsPausePanelVisible;
-                    Check("Pause & Resume mid-race preserve timer and toggle UI/controls",
-                        pausedStateOk && resumedOk,
-                        $"pausedOk={pausedStateOk}, resumedOk={resumedOk}, time={rm.ElapsedTime:F2}s");
+                    Check("Pause freezes physics & timer, Pause->HowToPlay returns cleanly, Resume works",
+                        pausedStateOk && pauseTutOpenOk && pauseTutBackOk && resumedOk,
+                        $"pausedOk={pausedStateOk}, physFrozen={physicsFrozenOk}, pDrift={playerPauseDrift:F5}, aiDrift={aiPauseDrift:F5}, tutOpen={pauseTutOpenOk}, tutBack={pauseTutBackOk}, resumedOk={resumedOk}, time={rm.ElapsedTime:F2}s");
                 }
 
                 // Check old finish Z=890 doesn't prematurely end race
@@ -523,6 +621,34 @@ namespace OmTouk.GameplayEditor
                 && Vector3.Distance(boat.transform.position, spawnPos) < 0.25f
                 && Mathf.Abs(rm.ElapsedTime) < 0.001f,
                 $"state={rm.CurrentState}, attempt={rm.AttemptNumber}, dist={Vector3.Distance(boat.transform.position, spawnPos):F3}m");
+
+            // Return to Main Menu from Pause Menu.
+            Time.timeScale = 3f;
+            float waitBack = 4f;
+            while (rm.CurrentState != RaceState.Racing && waitBack > 0f)
+            {
+                waitBack -= Time.unscaledDeltaTime;
+                yield return null;
+            }
+            rm.PauseRace();
+            ui.PauseMainMenuButton.onClick.Invoke();
+            yield return null;
+            Check("Main Menu from Pause restores timeScale, resets race, and shows menu",
+                rm.CurrentState == RaceState.PreRace
+                && Mathf.Abs(Time.timeScale - 1f) < 0.001f
+                && ui.IsMainMenuVisible
+                && !ui.IsPausePanelVisible
+                && !ui.IsGameplayHudVisible
+                && !boat.ControlEnabled
+                && Vector3.Distance(boat.transform.position, spawnPos) < 0.25f
+                && Mathf.Abs(rm.ElapsedTime) < 0.001f,
+                $"state={rm.CurrentState}, timeScale={Time.timeScale}, mainMenu={ui.IsMainMenuVisible}, hud={ui.IsGameplayHudVisible}");
+
+            if (_virtualKb != null)
+            {
+                InputSystem.RemoveDevice(_virtualKb);
+                _virtualKb = null;
+            }
 
             Check("Zero runtime exceptions/errors during Play Mode",
                 _runtimeErrors.Count == 0,

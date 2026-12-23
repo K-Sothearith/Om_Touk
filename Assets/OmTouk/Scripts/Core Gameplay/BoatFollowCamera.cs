@@ -24,6 +24,9 @@ namespace OmTouk.Gameplay
         Player_controller _targetController;
         Vector3 _posVelocity;
         float _smoothedYaw;
+        bool _hasMenuFocus;
+        Vector3 _menuFocusPosition;
+        float _menuFocusYaw;
 
         public Transform Target
         {
@@ -82,9 +85,23 @@ namespace OmTouk.Gameplay
             StepCamera(Time.deltaTime);
         }
 
+        public void SetMenuFocus(Vector3 worldPosition, float yawDeg)
+        {
+            _hasMenuFocus = true;
+            _menuFocusPosition = worldPosition;
+            _menuFocusYaw = yawDeg;
+            SnapToTarget();
+        }
+
+        public void ClearMenuFocus()
+        {
+            if (!_hasMenuFocus) return;
+            _hasMenuFocus = false;
+        }
+
         public void StepCamera(float dt)
         {
-            if (target == null) return;
+            if (target == null && !_hasMenuFocus) return;
 
             if (dt <= 0f)
             {
@@ -92,15 +109,16 @@ namespace OmTouk.Gameplay
                 return;
             }
 
-            float targetYaw = target.eulerAngles.y;
+            Vector3 focusPos = _hasMenuFocus ? _menuFocusPosition : target.position;
+            float targetYaw = _hasMenuFocus ? _menuFocusYaw : target.eulerAngles.y;
             _smoothedYaw = Mathf.LerpAngle(_smoothedYaw, targetYaw, 1f - Mathf.Exp(-rotationSmoothSpeed * dt));
 
             Quaternion yawRot = Quaternion.Euler(0f, _smoothedYaw, 0f);
-            Vector3 desiredPos = target.position + yawRot * GetScaledOffset(followOffset);
+            Vector3 desiredPos = focusPos + yawRot * GetScaledOffset(followOffset);
 
             transform.position = Vector3.SmoothDamp(transform.position, desiredPos, ref _posVelocity, positionSmoothTime, Mathf.Infinity, dt);
 
-            Vector3 lookPoint = target.position + yawRot * GetScaledOffset(lookTargetOffset);
+            Vector3 lookPoint = focusPos + yawRot * GetScaledOffset(lookTargetOffset);
             Vector3 lookDir = lookPoint - transform.position;
             if (lookDir.sqrMagnitude > 0.0001f)
             {
@@ -113,15 +131,16 @@ namespace OmTouk.Gameplay
 
         public void SnapToTarget()
         {
-            if (target == null) return;
+            if (target == null && !_hasMenuFocus) return;
 
-            _smoothedYaw = target.eulerAngles.y;
+            Vector3 focusPos = _hasMenuFocus ? _menuFocusPosition : target.position;
+            _smoothedYaw = _hasMenuFocus ? _menuFocusYaw : target.eulerAngles.y;
             _posVelocity = Vector3.zero;
 
             Quaternion yawRot = Quaternion.Euler(0f, _smoothedYaw, 0f);
-            transform.position = target.position + yawRot * GetScaledOffset(followOffset);
+            transform.position = focusPos + yawRot * GetScaledOffset(followOffset);
 
-            Vector3 lookPoint = target.position + yawRot * GetScaledOffset(lookTargetOffset);
+            Vector3 lookPoint = focusPos + yawRot * GetScaledOffset(lookTargetOffset);
             Vector3 lookDir = lookPoint - transform.position;
             if (lookDir.sqrMagnitude > 0.0001f)
             {
