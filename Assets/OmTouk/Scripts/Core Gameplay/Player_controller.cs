@@ -195,7 +195,7 @@ namespace OmTouk.Gameplay
                 OnPausePressed?.Invoke();
             }
 
-            if (allowResetHotkey && WasResetTriggeredThisFrame())
+            if (allowResetHotkey && controlEnabled && WasResetTriggeredThisFrame())
             {
                 ResetToStart();
                 return;
