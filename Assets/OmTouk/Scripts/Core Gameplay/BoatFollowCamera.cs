@@ -135,7 +135,7 @@ namespace OmTouk.Gameplay
         {
             if (target == null)
             {
-                Player_controller found = FindFirstObjectByType<Player_controller>();
+                Player_controller found = Player_controller.FindPlayerBoat();
                 if (found != null)
                 {
                     target = found.transform;

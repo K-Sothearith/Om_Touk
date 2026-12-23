@@ -144,7 +144,7 @@ namespace OmTouk.WorldEditor
     /// Editor-only generator. Reads the river spline and writes two persistent mesh assets
     /// (water ribbon and compact river-following terrain with riverbanks) into Assets/OmTouk/Generated/Meshes.
     /// </summary>
-    public static class RiverEnvironmentGenerator
+    public static partial class RiverEnvironmentGenerator
     {
         public const string MeshFolder = "Assets/OmTouk/Generated/Meshes";
         const string WaterMeshName = "OmTouk_RiverWater";
@@ -535,7 +535,7 @@ namespace OmTouk.WorldEditor
             public float outerF;  // <= 0 inside compact terrain footprint, > 0 outside
         }
 
-        sealed class LandBuilder
+        sealed partial class LandBuilder
         {
             readonly RiverEnvironment env;
             readonly Centerline cl;
@@ -665,7 +665,7 @@ namespace OmTouk.WorldEditor
                 return s;
             }
 
-            public void Build(Mesh mesh)
+            bool[,] PrepareGrid()
             {
                 // 1) Subdivide coarse cells near the river and banks; keep flat outer cells coarse.
                 var split = new bool[nx, nz];
@@ -706,6 +706,12 @@ namespace OmTouk.WorldEditor
                     }
                 }
 
+                return split;
+            }
+
+            public void Build(Mesh mesh)
+            {
+                var split = PrepareGrid();
                 // 3) Emit clipped flat-shaded triangles and a clean boundary skirt.
                 var verts = new List<Vector3>(150000);
                 var subTris = new List<int>[4];
@@ -891,6 +897,11 @@ namespace OmTouk.WorldEditor
             {
                 if (eMean < env.sandWidth) return SubSand;
                 if (eMean < env.sandWidth + env.soilWidth) return SubSoil;
+                return ClassifyGrass(x, z);
+            }
+
+            int ClassifyGrass(float x, float z)
+            {
                 float p = Mathf.PerlinNoise(x / env.grassPatchScale + seedOff + 500f, z / env.grassPatchScale + seedOff * 0.5f + 500f);
                 return p > 0.54f ? SubGrassDark : SubGrassLight;
             }

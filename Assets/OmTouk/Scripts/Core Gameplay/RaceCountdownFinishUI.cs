@@ -109,7 +109,7 @@ namespace OmTouk.Gameplay
             if (raceManager == null) raceManager = FindFirstObjectByType<RaceManager>();
             if (playerBoat == null) playerBoat = raceManager != null && raceManager.playerBoat != null
                 ? raceManager.playerBoat
-                : FindFirstObjectByType<Player_controller>();
+                : Player_controller.FindPlayerBoat();
 
             BuildUiIfNeeded();
             HookButtons();
@@ -247,7 +247,7 @@ namespace OmTouk.Gameplay
             {
                 playerBoat = raceManager != null && raceManager.playerBoat != null
                     ? raceManager.playerBoat
-                    : FindFirstObjectByType<Player_controller>();
+                    : Player_controller.FindPlayerBoat();
                 SubscribeBoatEvents();
             }
 

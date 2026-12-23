@@ -92,7 +92,13 @@ namespace OmTouk.Gameplay
         [SerializeField] InputActionReference resetAction = null;
         [SerializeField] InputActionReference pauseAction = null;
 
+        const float RaceSpeedMultiplier = 1.5f;
+
+        const float DriveInputGraceSeconds = 1.5f;
+
+        float _lastDriveInputTime = float.NegativeInfinity;
         Rigidbody _rb;
+        AiBoatController _aiDriver;
         Collider[] _colliders;
         VisualChildRestPose[] _visualChildren;
 
@@ -114,14 +120,15 @@ namespace OmTouk.Gameplay
         float _lastGradeDisplayTimer;
 
         public bool ControlEnabled => controlEnabled;
+        internal bool HasRecentDriveInput => controlEnabled && Time.fixedTime - _lastDriveInputTime <= DriveInputGraceSeconds;
         public float SteerInput { get; private set; }
         public float SmoothedSteer => _smoothedSteer;
         public float ForwardSpeed { get; private set; }
         public float TargetSpeed { get; private set; }
         public float CurrentYawRateDeg { get; private set; }
-        public float MaxSpeed => maxSpeed * GetMotionScale();
+        public float MaxSpeed => (_aiDriver?.Profile.maximumSpeed ?? maxSpeed) * GetMotionScale() * RaceSpeedMultiplier;
         public float NormalizedSpeed => MaxSpeed > 0.01f ? Mathf.Clamp01(ForwardSpeed / MaxSpeed) : 0f;
-        public float CurrentBoost => _boostSpeed * GetMotionScale();
+        public float CurrentBoost => _boostSpeed * GetMotionScale() * RaceSpeedMultiplier;
         public float BeatPhase => beatInterval > 0f ? _beatElapsed / beatInterval : 0f;
         public int Combo { get; private set; }
         public PaddleGrade LastPaddleGrade { get; private set; }
@@ -133,6 +140,15 @@ namespace OmTouk.Gameplay
         public event Action<PaddleGrade, int> OnPaddleEvaluated;
         public event Action<BoatHudData> OnHudUpdated;
         public event Action OnBoatReset;
+
+        internal static Player_controller FindPlayerBoat()
+        {
+            foreach (Player_controller boat in FindObjectsByType<Player_controller>(FindObjectsSortMode.None))
+            {
+                if (!boat.TryGetComponent<AiBoatController>(out _)) return boat;
+            }
+            return null;
+        }
 
         void Awake()
         {
@@ -157,6 +173,8 @@ namespace OmTouk.Gameplay
 
         void OnEnable()
         {
+            if (TryGetComponent(out _aiDriver)) return;
+
             steerAction?.action?.Enable();
             paddleAction?.action?.Enable();
             resetAction?.action?.Enable();
@@ -170,6 +188,8 @@ namespace OmTouk.Gameplay
 
         void Update()
         {
+            if (_aiDriver != null) return;
+
             if (WasPauseTriggeredThisFrame())
             {
                 OnPausePressed?.Invoke();
@@ -193,8 +213,19 @@ namespace OmTouk.Gameplay
                 _lastGradeDisplayTimer = Mathf.Max(0f, _lastGradeDisplayTimer - dt);
             }
 
+            if (_aiDriver != null)
+            {
+                _aiDriver.GetDriveCommand(dt, out float steer, out float speed, out Vector3 separationForce);
+                SteerInput = steer;
+                UpdateSteeringAndMotion(dt, speed, _aiDriver.Profile, _aiDriver.ApplyPersonalityHandling);
+                if (separationForce != Vector3.zero) _rb.AddForce(separationForce, ForceMode.Acceleration);
+                return;
+            }
+
             if (controlEnabled)
             {
+                if (_paddlePressedQueued || Mathf.Abs(SteerInput) > 0.1f)
+                    _lastDriveInputTime = Time.fixedTime;
                 AdvanceBeatClock(dt);
                 if (_paddlePressedQueued)
                 {
@@ -220,7 +251,7 @@ namespace OmTouk.Gameplay
 
         void OnCollisionStay(Collision collision)
         {
-            EnforceWaterlineStability();
+            if (_aiDriver == null) EnforceWaterlineStability();
         }
 
         public void ConfigurePhysicsBody()
@@ -290,6 +321,14 @@ namespace OmTouk.Gameplay
         public void ResetBoat(Vector3 position, Quaternion rotation)
         {
             _activeWaterlineY = useStartHeightAsWaterline ? position.y : waterLevelY;
+            ApplyBoatPose(position, rotation);
+            OnBoatReset?.Invoke();
+        }
+
+        internal void RecoverToPose(Vector3 position, Quaternion rotation) => ApplyBoatPose(position, rotation);
+
+        void ApplyBoatPose(Vector3 position, Quaternion rotation)
+        {
             Vector3 flatPos = new Vector3(position.x, _activeWaterlineY, position.z);
             Quaternion flatRot = Quaternion.Euler(0f, rotation.eulerAngles.y, 0f);
 
@@ -316,7 +355,6 @@ namespace OmTouk.Gameplay
             ResetVisualChildrenToRest();
 
             OnHudUpdated?.Invoke(BuildHudData());
-            OnBoatReset?.Invoke();
         }
 
         float GetMotionScale()
@@ -371,6 +409,7 @@ namespace OmTouk.Gameplay
 
         void ResetRuntimeInputs()
         {
+            _lastDriveInputTime = float.NegativeInfinity;
             SteerInput = 0f;
             _smoothedSteer = 0f;
             _paddlePressedQueued = false;
@@ -554,27 +593,40 @@ namespace OmTouk.Gameplay
             return pad != null && pad.startButton.wasPressedThisFrame;
         }
 
-        void UpdateSteeringAndMotion(float dt)
+        void UpdateSteeringAndMotion(float dt, float? aiSpeed = null, AiRacingProfile profile = null,
+            bool applyPersonalityHandling = false)
         {
             if (_rb == null) return;
 
             float scale = GetMotionScale();
-            float scaledMax = maxSpeed * scale;
+            float speedScale = scale * RaceSpeedMultiplier;
+            float scaledMax = (profile?.maximumSpeed ?? maxSpeed) * speedScale;
             float scaledAccel = accelerationRate * scale;
             float scaledDecel = decelerationRate * scale;
 
             Vector3 velocity = _rb.linearVelocity;
             ForwardSpeed = Vector3.Dot(velocity, transform.forward);
 
-            _smoothedSteer = Mathf.MoveTowards(_smoothedSteer, SteerInput, steerResponsiveness * dt);
+            float steerResponse = steerResponsiveness;
+            if (applyPersonalityHandling && profile != null)
+            {
+                scaledAccel *= profile.accelerationMultiplier;
+                scaledDecel *= profile.brakingMultiplier;
+                steerResponse *= profile.steeringResponsivenessMultiplier;
+            }
+            _smoothedSteer = Mathf.MoveTowards(_smoothedSteer, SteerInput, steerResponse * dt);
 
-            if (controlEnabled)
+            if (aiSpeed.HasValue)
+            {
+                TargetSpeed = Mathf.Clamp(aiSpeed.Value * speedScale, -scaledMax, scaledMax);
+            }
+            else if (controlEnabled)
             {
                 float turnDrag = turnSpeedBleed * Mathf.Abs(_smoothedSteer);
                 float totalBoostDecay = boostDecayRate + turnDrag;
                 _boostSpeed = Mathf.MoveTowards(_boostSpeed, 0f, totalBoostDecay * dt);
 
-                TargetSpeed = Mathf.Min(scaledMax, (baseCruiseSpeed + _boostSpeed) * scale);
+                TargetSpeed = Mathf.Min(scaledMax, (baseCruiseSpeed + _boostSpeed) * speedScale);
             }
             else
             {
@@ -591,7 +643,7 @@ namespace OmTouk.Gameplay
 
             Vector3 newVelocity = transform.forward * nextForwardSpeed + dampedLateral;
             newVelocity.y = 0f;
-            float maxCap = scaledMax * 1.15f;
+            float maxCap = profile == null ? scaledMax : scaledMax * 1.15f;
             if (newVelocity.magnitude > maxCap)
             {
                 newVelocity = newVelocity.normalized * maxCap;
@@ -682,7 +734,7 @@ namespace OmTouk.Gameplay
 
         void OnGUI()
         {
-            if (!showDebugHud) return;
+            if (_aiDriver != null || !showDebugHud) return;
 
             const float pad = 14f;
             const float width = 260f;
