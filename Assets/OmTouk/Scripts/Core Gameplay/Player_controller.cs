@@ -134,6 +134,14 @@ namespace OmTouk.Gameplay
         public PaddleGrade LastPaddleGrade { get; private set; }
         public bool PaddlePressedThisStep => _paddlePressedQueued;
         public Rigidbody Body => _rb;
+        internal InputAction HudSteerAction => steerAction != null ? steerAction.action : null;
+        internal InputAction HudPaddleAction => paddleAction != null ? paddleAction.action : null;
+        internal InputAction HudPauseAction => pauseAction != null ? pauseAction.action : null;
+        internal InputAction HudResetAction => resetAction != null ? resetAction.action : null;
+        internal bool HudResetEnabled => allowResetHotkey;
+        internal float HudPerfectWindow => beatInterval > 0f ? perfectTolerance / beatInterval : 0f;
+        internal float HudGoodWindow => beatInterval > 0f ? goodTolerance / beatInterval : 0f;
+
         public BoatHudData HudData => BuildHudData();
 
         public event Action OnPausePressed;

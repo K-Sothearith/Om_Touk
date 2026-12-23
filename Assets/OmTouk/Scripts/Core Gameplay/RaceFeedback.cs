@@ -93,6 +93,7 @@ namespace OmTouk.Gameplay
             if (_splash != null)
                 _splash.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
             _recoveryBannerUntil = 0f;
+            _race.raceUi?.HideRecoveryNotification();
         }
 
         void PlayCountdown(int step, bool go)
@@ -119,6 +120,7 @@ namespace OmTouk.Gameplay
             PlayCue(recoveryCue, 0.26f, 1f);
             EmitSplash(racer.Boat.Body.position, Vector3.up * 1.7f, 9);
             _recoveryBannerUntil = Time.unscaledTime + 1.8f;
+            _race.raceUi?.ShowRecoveryNotification(_recoveryBannerUntil);
         }
 
         void PlayCue(AudioClip clip, float volume, float pitch)
@@ -180,6 +182,7 @@ namespace OmTouk.Gameplay
 
         void OnGUI()
         {
+            if (_race.raceUi != null && _race.raceUi.HasGameplayHud) return;
             if (!IsRacing || Time.unscaledTime >= _recoveryBannerUntil) return;
             if (_recoveryStyle == null)
                 _recoveryStyle = new GUIStyle(GUI.skin.box)
