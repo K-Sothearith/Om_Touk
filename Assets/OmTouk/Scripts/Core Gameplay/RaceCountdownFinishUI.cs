@@ -281,8 +281,6 @@ namespace OmTouk.Gameplay
                 if (step == 3) countdownHintText.text = "GET READY";
                 else if (step == 2) countdownHintText.text = "PADDLES UP";
                 else countdownHintText.text = "STEADY...";
-
-                if (countdownBorderImage != null) countdownBorderImage.color = HudGold;
             }
             else if (state == RaceState.Racing && showGo)
             {
@@ -296,7 +294,6 @@ namespace OmTouk.Gameplay
                 countdownNumberText.text = "GO!";
                 countdownNumberText.color = HudMint;
                 countdownHintText.text = "PADDLE NOW!";
-                if (countdownBorderImage != null) countdownBorderImage.color = HudMint;
             }
             else
             {

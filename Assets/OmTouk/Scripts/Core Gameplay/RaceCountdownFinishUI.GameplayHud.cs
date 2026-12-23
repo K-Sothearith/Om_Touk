@@ -6,17 +6,16 @@ namespace OmTouk.Gameplay
 {
     public partial class RaceCountdownFinishUI
     {
-        static readonly Color HudGlass = new Color32(19, 34, 32, 236);
-        static readonly Color HudSurface = new Color32(40, 58, 52, 244);
-        static readonly Color HudStroke = new Color32(228, 196, 126, 98);
+        static readonly Color HudSurface = new Color32(186, 215, 236, 32);
+        static readonly Color HudStroke = new Color32(201, 227, 248, 76);
         static readonly Color HudGold = new Color32(244, 207, 129, 255);
         static readonly Color HudText = new Color32(246, 248, 244, 255);
-        static readonly Color HudMuted = new Color32(184, 207, 198, 255);
+        static readonly Color HudMuted = new Color32(197, 215, 228, 255);
         static readonly Color HudMint = new Color32(111, 231, 184, 255);
         static readonly Color HudMiss = new Color32(255, 154, 150, 255);
-        static readonly Color HudTrack = new Color32(9, 22, 22, 246);
-        static readonly Color HudPlayerRow = new Color32(86, 74, 43, 246);
-        static readonly Color HudButtonDown = new Color32(118, 97, 53, 255);
+        static readonly Color HudTrack = new Color32(9, 19, 31, 208);
+        static readonly Color HudPlayerRow = new Color32(158, 211, 242, 70);
+        static readonly Color HudButtonDown = new Color32(133, 201, 244, 116);
         static readonly string[] CountdownDigits = { "", "1", "2", "3" };
 
         [System.Serializable]
@@ -116,13 +115,11 @@ namespace OmTouk.Gameplay
         }
 
         RectTransform HudPanel(string label, RectTransform parent, Vector2 anchor, Vector2 pivot,
-            Vector2 offset, Vector2 size, bool accent = false)
+            Vector2 offset, Vector2 size)
         {
-            var box = CreateBox(label, parent, anchor, anchor, pivot, offset, size, HudGlass, HudStroke);
+            var box = CreateBox(label, parent, anchor, anchor, pivot, offset, size, Color.white, HudStroke);
             box.GetComponent<Image>().raycastTarget = false;
-            if (accent)
-                HudBlock("Accent", box, HudGold, new Vector2(0f, 1f), new Vector2(0f, 1f),
-                    new Vector2(18f, -1f), new Vector2(44f, 2f));
+            box.gameObject.AddComponent<HudGlassGradient>();
             return box;
         }
 
@@ -158,7 +155,7 @@ namespace OmTouk.Gameplay
 
         void CreateStandingsHud(RectTransform parent)
         {
-            var box = HudPanel("Standings", parent, Vector2.up, Vector2.up, new Vector2(32f, -28f), new Vector2(304f, 238f), true);
+            var box = HudPanel("Standings", parent, Vector2.up, Vector2.up, new Vector2(32f, -28f), new Vector2(304f, 238f));
             standingsPanelRoot = box.gameObject;
             HudLabel("PositionLabel", box, "YOUR POSITION", 15, HudMuted, 18f, 12f, 154f, 23f);
             playerPlaceText = HudLabel("PlayerPosition", box, "—", 39, HudGold, 172f, 10f, 114f, 48f, TextAnchor.MiddleRight);
@@ -227,7 +224,7 @@ namespace OmTouk.Gameplay
         void CreateTimeHud(RectTransform parent)
         {
             var anchor = new Vector2(.5f, 1f);
-            var box = HudPanel("Race Clock", parent, anchor, anchor, new Vector2(0f, -28f), new Vector2(378f, 130f), true);
+            var box = HudPanel("Race Clock", parent, anchor, anchor, new Vector2(0f, -28f), new Vector2(378f, 130f));
             timerPanelRoot = box.gameObject;
             timerTitleText = HudLabel("State", box, "RACE TIME", 14, HudGold, 16f, 11f, 346f, 22f, TextAnchor.MiddleCenter);
             timerClockText = HudLabel("Clock", box, "00:00.00", 45, HudText, 16f, 27f, 346f, 55f, TextAnchor.MiddleCenter);
@@ -242,7 +239,7 @@ namespace OmTouk.Gameplay
 
         void CreateCoinsHud(RectTransform parent)
         {
-            var box = HudPanel("Coins", parent, Vector2.one, Vector2.one, new Vector2(-32f, -28f), new Vector2(192f, 72f), true);
+            var box = HudPanel("Coins", parent, Vector2.one, Vector2.one, new Vector2(-32f, -28f), new Vector2(192f, 72f));
             coinPanelRoot = box.gameObject;
             coinIconRect = HudRect("Coin Icon", box, 18f, 17f, 38f, 38f);
             coinIconRect.pivot = new Vector2(.5f, .5f);
@@ -270,33 +267,33 @@ namespace OmTouk.Gameplay
         void CreateRhythmHud(RectTransform parent)
         {
             var anchor = new Vector2(.5f, 0f);
-            var box = HudPanel("Paddle Rhythm", parent, anchor, anchor, new Vector2(0f, 28f), new Vector2(566f, 117f), true);
+            var box = HudPanel("Paddle Rhythm", parent, anchor, anchor, new Vector2(0f, 28f), new Vector2(432f, 86f));
             telemetryPanelRoot = box.gameObject;
-            HudLabel("RhythmTitle", box, "PADDLE RHYTHM", 17, HudText, 21f, 12f, 235f, 26f);
-            rhythmFeedbackText = HudLabel("RhythmFeedback", box, "WAIT FOR GO", 20, HudMuted, 263f, 9f, 281f, 32f, TextAnchor.MiddleRight);
-            var track = HudBlock("Timing Track", box, HudTrack, Vector2.up, Vector2.up, new Vector2(22f, -50f), new Vector2(522f, 24f));
+            HudLabel("RhythmTitle", box, "PADDLE RHYTHM", 15, HudText, 17f, 6f, 194f, 23f);
+            rhythmFeedbackText = HudLabel("RhythmFeedback", box, "WAIT FOR GO", 17, HudMuted, 212f, 4f, 203f, 27f, TextAnchor.MiddleRight);
+            var track = HudBlock("Timing Track", box, HudTrack, Vector2.up, Vector2.up, new Vector2(18f, -38f), new Vector2(396f, 17f));
             beatTrackRect = track;
 
             HudBlock("Track Center Line", track, HudStroke, new Vector2(.5f, .5f), new Vector2(.5f, .5f),
-                Vector2.zero, new Vector2(522f, 2f));
+                Vector2.zero, new Vector2(396f, 1f));
             goodZone = HudBlock("Good Window", track, new Color32(121, 92, 46, 255), new Vector2(.5f, .5f), new Vector2(.5f, .5f),
-                Vector2.zero, new Vector2(380f, 20f));
+                Vector2.zero, new Vector2(292f, 14f));
             perfectZone = HudBlock("Perfect Window", track, new Color32(52, 110, 91, 255), new Vector2(.5f, .5f), new Vector2(.5f, .5f),
-                Vector2.zero, new Vector2(166f, 24f));
+                Vector2.zero, new Vector2(129f, 17f));
             foreach (float edge in new[] { 0f, 1f })
                 HudBlock("Perfect Edge", perfectZone, HudMint, new Vector2(edge, .5f), new Vector2(.5f, .5f),
-                    Vector2.zero, new Vector2(2f, 24f));
+                    Vector2.zero, new Vector2(2f, 17f));
             HudBlock("Beat Target", track, HudGold, new Vector2(.5f, .5f), new Vector2(.5f, .5f),
-                Vector2.zero, new Vector2(2f, 28f));
+                Vector2.zero, new Vector2(2f, 21f));
             beatMarkerRect = HudBlock("Timing Cursor", track, HudText, new Vector2(.5f, .5f), new Vector2(.5f, .5f),
-                Vector2.zero, new Vector2(5f, 31f));
+                Vector2.zero, new Vector2(4f, 24f));
             var diamond = HudBlock("Cursor Diamond", beatMarkerRect, HudText, new Vector2(.5f, 1f), new Vector2(.5f, .5f),
-                new Vector2(0f, 3f), new Vector2(9f, 9f));
+                new Vector2(0f, 2f), new Vector2(7f, 7f));
             diamond.localRotation = Quaternion.Euler(0f, 0f, 45f);
 
-            HudLabel("GoodLegend", box, "•  GOOD WINDOW", 13, HudGold, 22f, 83f, 167f, 24f);
-            HudLabel("PerfectLegend", box, "│  PERFECT WINDOW  │", 13, HudMint, 171f, 83f, 224f, 24f, TextAnchor.MiddleCenter);
-            HudLabel("TimingGuide", box, "PADDLE AT CENTER", 13, HudMuted, 373f, 83f, 171f, 24f, TextAnchor.MiddleRight);
+            HudLabel("GoodLegend", box, "•  GOOD", 12, HudGold, 18f, 61f, 106f, 20f);
+            HudLabel("PerfectLegend", box, "│  PERFECT  │", 12, HudMint, 124f, 61f, 184f, 20f, TextAnchor.MiddleCenter);
+            HudLabel("TimingGuide", box, "PADDLE AT CENTER", 12, HudMuted, 299f, 61f, 115f, 20f, TextAnchor.MiddleRight);
         }
 
         public void UpdateBoatTelemetry()
@@ -356,10 +353,10 @@ namespace OmTouk.Gameplay
         void CreateCountdownHud(RectTransform parent)
         {
             var anchor = new Vector2(.5f, .64f);
-            var box = HudPanel("Countdown", parent, anchor, new Vector2(.5f, .5f), Vector2.zero, new Vector2(154f, 132f), true);
+            var box = HudPanel("Countdown", parent, anchor, new Vector2(.5f, .5f), Vector2.zero, new Vector2(154f, 132f));
             countdownRoot = box.gameObject;
             countdownBadgeRect = box;
-            countdownBorderImage = box.Find("Accent").GetComponent<Image>();
+            countdownBorderImage = box.Find("Border").GetComponent<Image>();
             countdownNumberText = HudLabel("Count", box, "3", 62, HudGold, 10f, 10f, 134f, 82f, TextAnchor.MiddleCenter);
             countdownHintText = HudLabel("Prompt", box, "GET READY", 15, HudText, 10f, 91f, 134f, 25f, TextAnchor.MiddleCenter);
             countdownRoot.SetActive(false);
@@ -368,7 +365,7 @@ namespace OmTouk.Gameplay
         void CreateRecoveryHud(RectTransform parent)
         {
             var anchor = new Vector2(.5f, .73f);
-            var box = HudPanel("Recovery Notice", parent, anchor, new Vector2(.5f, .5f), Vector2.zero, new Vector2(242f, 48f), true);
+            var box = HudPanel("Recovery Notice", parent, anchor, new Vector2(.5f, .5f), Vector2.zero, new Vector2(242f, 48f));
             recoveryNotice = box.gameObject;
             HudLabel("Notice", box, "BOAT RECOVERED", 17, HudText, 12f, 4f, 218f, 40f, TextAnchor.MiddleCenter);
             recoveryNotice.SetActive(false);
