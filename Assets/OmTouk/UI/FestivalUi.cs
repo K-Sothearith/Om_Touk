@@ -27,63 +27,75 @@ namespace OmTouk.UI
         public const int Heading = 48;
         public const int Display = 76;
 
-        public static void StylePanel(Image fill, Image border, Color surface, Color edge, bool interactive = false)
+        public static FestivalMark Mark(RectTransform parent, string name, FestivalMark.Shape shape, Color tint)
         {
-            fill.color = surface;
-            fill.raycastTarget = interactive;
-            if (border != null)
+            var mark = parent.Find(name)?.GetComponent<FestivalMark>();
+            if (mark == null)
             {
-                border.color = edge;
-                border.raycastTarget = false;
+                mark = new GameObject(name, typeof(RectTransform), typeof(FestivalMark)).GetComponent<FestivalMark>();
+                mark.rectTransform.SetParent(parent, false);
             }
+
+            mark.SetDesign(shape);
+            mark.color = tint;
+            mark.raycastTarget = false;
+            mark.SetVerticesDirty();
+            return mark;
         }
 
-        public static void StyleButton(Button button, Image border, bool primary)
+        public static void Stretch(RectTransform rect)
         {
+            rect.anchorMin = Vector2.zero;
+            rect.anchorMax = Vector2.one;
+            rect.offsetMin = rect.offsetMax = Vector2.zero;
+        }
+
+        public static void AddReveal(GameObject root)
+        {
+            if (!root.TryGetComponent<FestivalReveal>(out _)) root.AddComponent<FestivalReveal>();
+        }
+
+        public static void StyleButton(Button button, bool primary)
+        {
+            var rect = (RectTransform)button.transform;
+            var hitArea = button.GetComponent<Image>();
+            hitArea.color = Color.clear;
+            hitArea.raycastTarget = true;
+
+            Transform border = rect.Find("Border");
+            if (border != null) border.gameObject.SetActive(false);
+
+            var face = Mark(rect, "Longboat silhouette", FestivalMark.Shape.Prow, Color.white);
+            Stretch(face.rectTransform);
+            face.rectTransform.SetAsFirstSibling();
+            button.targetGraphic = face;
+
+            var paddle = Mark(rect, "FocusBar", FestivalMark.Shape.Paddle, Focus);
+            paddle.rectTransform.anchorMin = paddle.rectTransform.anchorMax = new Vector2(0f, .5f);
+            paddle.rectTransform.sizeDelta = new Vector2(22f, 21f);
+            paddle.rectTransform.anchoredPosition = new Vector2(29f, 0f);
+            paddle.gameObject.SetActive(false);
+
             ColorBlock states = button.colors;
-            states.normalColor = primary ? new Color32(131, 42, 37, 255) : WoodInset;
-            states.highlightedColor = primary ? new Color32(157, 56, 46, 255) : new Color32(87, 57, 42, 255);
-            states.selectedColor = primary ? new Color32(147, 49, 39, 255) : new Color32(77, 52, 39, 255);
+            states.normalColor = primary ? new Color32(131, 42, 37, 255) : new Color32(39, 27, 24, 82);
+            states.highlightedColor = primary ? new Color32(157, 56, 46, 255) : new Color32(87, 57, 42, 235);
+            states.selectedColor = primary ? new Color32(147, 49, 39, 255) : new Color32(77, 52, 39, 242);
             states.pressedColor = primary ? new Color32(102, 32, 29, 255) : DarkWood;
-            states.disabledColor = new Color32(57, 51, 48, 255);
+            states.disabledColor = new Color32(57, 51, 48, 225);
             states.colorMultiplier = 1f;
-            states.fadeDuration = 0.12f;
+            states.fadeDuration = 0.14f;
             button.transition = Selectable.Transition.ColorTint;
             button.colors = states;
-            StylePanel((Image)button.targetGraphic, border, Color.white, primary ? Gold : GoldEdge, interactive: true);
-            button.targetGraphic.CrossFadeColor(states.normalColor, 0f, true, true);
+            face.CrossFadeColor(states.normalColor, 0f, true, true);
         }
 
-        public static void StyleLabel(Text label, int size, Color ink, FontStyle weight)
+        public static void StyleLabel(Text label, int size, Color ink, FontStyle weight, Font font = null)
         {
+            if (font != null) label.font = font;
             label.fontSize = size;
             label.color = ink;
-            label.fontStyle = weight;
+            label.fontStyle = font == null ? weight : FontStyle.Normal;
             label.raycastTarget = false;
-        }
-
-        /// <summary>Adds the same gold rule and woven diamond to any menu heading.</summary>
-        public static void AddHeadingRule(Image rule)
-        {
-            rule.color = GoldEdge;
-            rule.raycastTarget = false;
-            RectTransform parent = rule.rectTransform;
-            if (parent.Find("Woven Diamond") != null) return;
-
-            AddDiamond(parent, "Woven Diamond", 13f, Gold);
-            AddDiamond(parent, "Diamond Center", 6f, DarkWood);
-        }
-
-        static void AddDiamond(RectTransform parent, string name, float size, Color color)
-        {
-            var image = new GameObject(name, typeof(RectTransform), typeof(Image)).GetComponent<Image>();
-            RectTransform rect = image.rectTransform;
-            rect.SetParent(parent, false);
-            rect.anchorMin = rect.anchorMax = new Vector2(.5f, .5f);
-            rect.sizeDelta = Vector2.one * size;
-            rect.localRotation = Quaternion.Euler(0f, 0f, 45f);
-            image.color = color;
-            image.raycastTarget = false;
         }
     }
 }

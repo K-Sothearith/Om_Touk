@@ -62,24 +62,19 @@ namespace OmTouk.GameplayEditor
                 || raceUi.mainMenuPanelRoot.transform.Find("MainMenuCard") != null
                 || raceUi.mainMenuPanelRoot.transform.Find("MainMenuContent") == null
                 || raceUi.mainMenuPanelRoot.transform.Find("MainMenuContent/MainMenuDivider") == null
-                || raceUi.howToPlayPanelRoot == null
                 || raceUi.playButton == null
-                || raceUi.howToPlayButton == null
+                || raceUi.practiceButton == null
                 || raceUi.quitButton == null
-                || raceUi.howToPlayBackButton == null
-                || raceUi.howToPlayPlayButton == null
                 || raceUi.pausePanelRoot == null
                 || raceUi.pausePanelRoot.transform.Find("PauseCard") != null
                 || raceUi.pausePanelRoot.transform.Find("PauseContent") == null
                 || raceUi.resumeButton == null
                 || raceUi.pauseRestartButton == null
-                || raceUi.pauseHowToPlayButton == null
+                || raceUi.pausePracticeButton == null
                 || raceUi.pauseMainMenuButton == null
                 || raceUi.finishMainMenuButton == null
                 || (raceUi.finishPanelRoot != null && raceUi.finishPanelRoot.transform.Find("FinishCard") != null)
-                || (raceUi.finishPanelRoot != null && raceUi.finishPanelRoot.transform.Find("FinishContent") == null)
-                || raceUi.howToPlayPanelRoot.transform.Find("HowToPlayCard/Ctrl_Paddle/KeyBadge/KeyText")?.GetComponent<Text>()?.text != "SPACE"
-                || raceUi.howToPlayPanelRoot.transform.Find("HowToPlayCard/Ctrl_Pause/KeyBadge/KeyText")?.GetComponent<Text>()?.text != "ESC";
+                || (raceUi.finishPanelRoot != null && raceUi.finishPanelRoot.transform.Find("FinishContent") == null);
 
             if (!needsRefresh) return;
 
@@ -165,7 +160,7 @@ namespace OmTouk.GameplayEditor
             EditorSceneManager.MarkSceneDirty(scene);
             bool saved = EditorSceneManager.SaveScene(scene, ScenePath);
             AssetDatabase.SaveAssets();
-            Debug.Log($"[OmTouk] Refreshed Menu/Tutorial/Pause/HUD UI in {ScenePath} (preserved RaceManager, AI, checkpoints, and audio).");
+            Debug.Log($"[OmTouk] Refreshed Menu/Pause/HUD UI in {ScenePath} (preserved RaceManager, AI, checkpoints, and audio).");
             return saved;
         }
 
@@ -291,12 +286,9 @@ namespace OmTouk.GameplayEditor
 
             raceUi.countdownRoot = null;
             raceUi.mainMenuPanelRoot = null;
-            raceUi.howToPlayPanelRoot = null;
             raceUi.playButton = null;
-            raceUi.howToPlayButton = null;
+            raceUi.practiceButton = null;
             raceUi.quitButton = null;
-            raceUi.howToPlayBackButton = null;
-            raceUi.howToPlayPlayButton = null;
             raceUi.finishPanelRoot = null;
             raceUi.pausePanelRoot = null;
             raceUi.telemetryPanelRoot = null;
@@ -309,21 +301,17 @@ namespace OmTouk.GameplayEditor
             raceUi.finishMainMenuButton = null;
             raceUi.resumeButton = null;
             raceUi.pauseRestartButton = null;
-            raceUi.pauseHowToPlayButton = null;
+            raceUi.pausePracticeButton = null;
             raceUi.pauseMainMenuButton = null;
             raceUi.inputHintsRow = null;
             raceUi.BuildUiIfNeeded();
 
             BindButton(raceUi.PlayButton, raceUi.OnPlayButtonClicked);
-            BindButton(raceUi.HowToPlayButton, raceUi.OnHowToPlayButtonClicked);
             BindButton(raceUi.QuitButton, raceUi.OnQuitButtonClicked);
-            BindButton(raceUi.HowToPlayBackButton, raceUi.OnHowToPlayBackButtonClicked);
-            BindButton(raceUi.HowToPlayPlayButton, raceUi.OnPlayButtonClicked);
             BindButton(raceUi.RestartButton, raceUi.OnRestartButtonClicked);
             BindButton(raceUi.FinishMainMenuButton, raceUi.OnMainMenuButtonClicked);
             BindButton(raceUi.ResumeButton, raceUi.OnResumeButtonClicked);
             BindButton(raceUi.pauseRestartButton, raceUi.OnRestartButtonClicked);
-            BindButton(raceUi.PauseHowToPlayButton, raceUi.OnPauseHowToPlayButtonClicked);
             BindButton(raceUi.PauseMainMenuButton, raceUi.OnMainMenuButtonClicked);
 
             if (raceManager != null)
@@ -479,36 +467,30 @@ namespace OmTouk.GameplayEditor
                 raceManager.CourseLengthMeters > 6500f && raceManager.CourseLengthMeters < 6600f,
                 $"courseLength={raceManager.CourseLengthMeters:F2} m");
 
-            // 0. Main menu and How to Play flows
+            // 0. Main menu and Practice placeholder
             Check("Main menu configured as default entry (autoStartOnPlay=false)",
                 !raceManager.autoStartOnPlay
                 && raceUi.mainMenuPanelRoot != null
-                && raceUi.howToPlayPanelRoot != null
                 && raceUi.PlayButton != null
-                && raceUi.HowToPlayButton != null
+                && raceUi.PracticeButton != null
                 && raceUi.QuitButton != null
-                && raceUi.PauseHowToPlayButton != null
+                && raceUi.PausePracticeButton != null
                 && raceUi.PauseMainMenuButton != null
                 && raceUi.FinishMainMenuButton != null,
-                $"autoStart={raceManager.autoStartOnPlay}, mainMenu={raceUi.mainMenuPanelRoot != null}, howToPlay={raceUi.howToPlayPanelRoot != null}");
+                $"autoStart={raceManager.autoStartOnPlay}, mainMenu={raceUi.mainMenuPanelRoot != null}");
 
             raceManager.ReturnToMainMenu();
             bool mainMenuOk = raceManager.CurrentState == RaceState.PreRace
                 && raceUi.IsMainMenuVisible
-                && !raceUi.IsHowToPlayVisible
                 && !raceUi.IsPausePanelVisible
                 && !raceUi.IsFinishPanelVisible
                 && !raceUi.IsGameplayHudVisible
                 && !playerBoat.ControlEnabled;
-            raceUi.ShowHowToPlayPanel(openedFromPause: false);
-            bool tutorialFromMenuOk = raceUi.IsHowToPlayVisible
-                && !raceUi.IsMainMenuVisible
-                && raceUi.HowToPlayPlayButton.gameObject.activeSelf;
-            raceUi.CloseHowToPlayToPrevious();
-            bool tutorialBackToMenuOk = !raceUi.IsHowToPlayVisible && raceUi.IsMainMenuVisible;
-            Check("Main Menu and How to Play toggle cleanly",
-                mainMenuOk && tutorialFromMenuOk && tutorialBackToMenuOk,
-                $"mainMenuOk={mainMenuOk}, tutorialOk={tutorialFromMenuOk}, backOk={tutorialBackToMenuOk}");
+            raceUi.PracticeButton.onClick.Invoke();
+            Check("Main menu Practice button is unwired",
+                mainMenuOk && raceUi.IsMainMenuVisible && raceManager.CurrentState == RaceState.PreRace
+                && raceUi.PracticeButton.onClick.GetPersistentEventCount() == 0,
+                $"state={raceManager.CurrentState}, menu={raceUi.IsMainMenuVisible}");
 
             // 1. Countdown matches state
             raceManager.StartRace();
@@ -543,7 +525,7 @@ namespace OmTouk.GameplayEditor
                 && raceManager.RaceProgress > 0.08f && raceManager.RaceProgress < 0.25f,
                 $"state={raceManager.CurrentState}, progress={raceManager.RaceProgress:P1}, covered={raceManager.DistanceCoveredMeters:F1}m");
 
-            // 3. Pause, How to Play from Pause, and Resume timing check
+            // 3. Pause, Practice placeholder, and Resume timing check
             float timeBeforePause = raceManager.ElapsedTime;
             raceManager.PauseRace();
             raceManager.UpdateRaceStep(5.0f);
@@ -552,23 +534,17 @@ namespace OmTouk.GameplayEditor
                 && raceUi.IsPausePanelVisible
                 && Mathf.Abs(Time.timeScale) < 0.001f
                 && Mathf.Abs(raceManager.ElapsedTime - timeBeforePause) < 0.001f;
-            raceUi.ShowHowToPlayPanel(openedFromPause: true);
-            raceManager.UpdateRaceStep(3.0f);
-            bool pauseTutorialOk = raceUi.IsHowToPlayVisible
-                && !raceUi.IsPausePanelVisible
-                && !raceUi.HowToPlayPlayButton.gameObject.activeSelf
-                && raceManager.CurrentState == RaceState.Paused
-                && Mathf.Abs(raceManager.ElapsedTime - timeBeforePause) < 0.001f;
-            raceUi.CloseHowToPlayToPrevious();
-            pausedOk &= pauseTutorialOk && raceUi.IsPausePanelVisible && !raceUi.IsHowToPlayVisible;
+            raceUi.PausePracticeButton.onClick.Invoke();
+            pausedOk &= raceUi.IsPausePanelVisible && raceManager.CurrentState == RaceState.Paused
+                && raceUi.PausePracticeButton.onClick.GetPersistentEventCount() == 0;
             raceManager.ResumeRace();
             bool resumedOk = raceManager.CurrentState == RaceState.Racing
                 && playerBoat.ControlEnabled
                 && Mathf.Abs(Time.timeScale - 1f) < 0.001f
                 && !raceUi.IsPausePanelVisible;
-            Check("Pause, Tutorial-from-Pause & Resume freeze timing and toggle controls cleanly",
+            Check("Pause, Practice placeholder and Resume preserve timing and controls",
                 pausedOk && resumedOk,
-                $"pausedOk={pausedOk}, pauseTutorialOk={pauseTutorialOk}, resumedOk={resumedOk}, elapsed={raceManager.ElapsedTime:F2}");
+                $"pausedOk={pausedOk}, resumedOk={resumedOk}, elapsed={raceManager.ElapsedTime:F2}");
 
             // The physical gate sequence and results are exercised by the Play Mode validator.
             bool checkpointLayoutReady = raceManager.Checkpoints != null && raceManager.Checkpoints.Count == 5;

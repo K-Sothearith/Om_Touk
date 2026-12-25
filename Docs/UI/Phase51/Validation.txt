@@ -1,0 +1,72 @@
+Om Touk Phase 5.1 — Unity 6000.3.8f1 / URP 17.3.0
+Full Play Mode regression, run separately from screenshot capture. An obstacle-aware virtual gamepad drives the physical course.
+
+[PASS] Script compilation: no compile errors
+[PASS] Scene & singletons present: scene=True, env=True, boat=True, cam=True, rm=True, fl=True, ui=True, es=True
+[PASS] No duplicate cameras, AudioListeners, EventSystems, or RaceManagers: cameras=1, listeners=1, eventSystems=1, raceManagers=1
+[PASS] Expanded course spline (27 knots, ~6,631 m): knots=27, length=6631.02 m
+[PASS] E3 scenery zones preserved & collider-free: zones=5, colliders=0
+[PASS] E2/E2.5 obstacles preserved (187 colliders): obstacleColliders=187
+[PASS] Boat scale 3x & spawn (-3,0,10): pos=(-3.00, 0.00, 10.00), scale=(3.00, 3.00, 3.00)
+[PASS] FinishLine at the extended finish: finishPos=(68.80, 0.00, 6078.80)
+[PASS] EventSystem input is configured: actions assigned
+[PASS] Saved race and HUD references are complete: manager, boat, camera, spline, finish trigger, HUD, main menu and buttons
+[PASS] Unified HUD is the only gameplay canvas: canvases=1, debugHud=False
+
+[PASS] Main menu shown on boot with HUD hidden and boat locked: state=PreRace, mainMenu=True, hud=False, control=False
+[PASS] Main menu keyboard/gamepad navigation and Quit binding ready: selected='PlayButton', quitListeners=1
+[PASS] Menu focus paddle follows navigation and pointer hover changes the prow tint: focus=True, hover=True
+[PASS] Reset hotkey ignored on Main Menu: state=PreRace, mainMenu=True
+[PASS] Main menu Practice button is unwired: state=PreRace, menu=True
+[PASS] Four racers start at CP-0 with unique identities: racers=4
+[PASS] Countdown starts locked: state=Countdown, control=False, countdown='3'
+[PASS] Boat cannot race before countdown completes: drift=0.0000 m, state=Countdown
+[PASS] Race enters Racing and unlocks boat: state=Racing, control=True, banner='GO!'
+[PASS] Old Z=890 finish does not prematurely finish race: z=890.5, progress=14.2 %, state=Racing
+[PASS] Pause freezes physics and timer, Practice is unwired, and Resume works: pausedOk=True, physFrozen=True, pDrift=0.00000, aiDrift=0.00000, practiceUnwired=True, resumedOk=True, time=17.10s
+[PASS] Player physically reaches four downstream gates in order: crossings=1,2,3,4
+[PASS] Full course completed to FinishLine: state=Finished, finishTriggered=True, finishEvents=1, simTime=107.66s, boatPos=(69.67, 0.00, 6072.58)
+[PASS] Active HUD reflects live timer, spline progress and boat speed: HUD matched the manager and controller at 15% progress=True
+[PASS] HUD Finish Panel shows completion time and progress 100%: finishTime='01:47.65', progress='100%'
+[PASS] High-speed gameplay & rhythmic paddling active: peak=72.66 m/s, mean=61.55 m/s, paddles=41 (P=40, G=1)
+[PASS] Follow camera stayed locked near boat: maxCamDist=28.13 m
+[PASS] Restart after finish resets boat, timer, progress, finish trigger, and UI: state=Countdown, attempt=2, distFromSpawn=0.000m
+[PASS] Obstacle contact and recovery (River Rock 16): contact=River Rock 16, separation=8.38 m, speed=23.46 m/s
+[PASS] Obstacle contact and recovery (Floating Log 06): contact=Floating Log 06, separation=8.57 m, speed=36.02 m/s
+[PASS] Obstacle contact and recovery (Mangrove 01): contact=Mangrove Root 03, separation=8.12 m, speed=22.38 m/s
+[PASS] Riverbank collision keeps boat inside course & on waterline: pos=(24.05, 0.00, 52.82), speed=17.80 m/s
+[PASS] Restart during active race resets cleanly: state=Countdown, attempt=3, dist=0.000m
+[PASS] Main Menu from Pause restores timeScale, resets race, and shows menu: state=PreRace, timeScale=1, mainMenu=True, hud=False
+[PASS] Zero runtime exceptions/errors during Play Mode: 0 errors
+
+RESULT: ALL CHECKS PASSED
+
+Coin trigger and HUD check
+[Phase 5 coins] available=36, ignoredAi=True, collected=True, visualHidden=True, duplicateRejected=True, hudUpdated=True
+
+Independent capture pass
+[PASS] Full course completed to FinishLine: state=Finished, finishTriggered=True, finishEvents=1, simTime=107.66s, boatPos=(69.67, 0.00, 6072.68)
+[PASS] Follow camera stayed locked near boat: maxCamDist=28.07 m
+RESULT: ALL CHECKS PASSED
+
+Desktop bounds checks for the five approved screenshots
+[Phase 5 layout] 01-main-menu 1920x1080: 0 off-screen graphics
+[Phase 5 layout] 01-main-menu 1280x800: 0 off-screen graphics
+[Phase 5 layout] 01-main-menu 1440x1080: 0 off-screen graphics
+[Phase 5 layout] 01-main-menu 2560x1080: 0 off-screen graphics
+[Phase 5 layout] 02-countdown 1920x1080: 0 off-screen graphics
+[Phase 5 layout] 02-countdown 1280x800: 0 off-screen graphics
+[Phase 5 layout] 02-countdown 1440x1080: 0 off-screen graphics
+[Phase 5 layout] 02-countdown 2560x1080: 0 off-screen graphics
+[Phase 5 layout] 03-racing 1920x1080: 0 off-screen graphics
+[Phase 5 layout] 03-racing 1280x800: 0 off-screen graphics
+[Phase 5 layout] 03-racing 1440x1080: 0 off-screen graphics
+[Phase 5 layout] 03-racing 2560x1080: 0 off-screen graphics
+[Phase 5 layout] 04-pause 1920x1080: 0 off-screen graphics
+[Phase 5 layout] 04-pause 1280x800: 0 off-screen graphics
+[Phase 5 layout] 04-pause 1440x1080: 0 off-screen graphics
+[Phase 5 layout] 04-pause 2560x1080: 0 off-screen graphics
+[Phase 5 layout] 05-results 1920x1080: 0 off-screen graphics
+[Phase 5 layout] 05-results 1280x800: 0 off-screen graphics
+[Phase 5 layout] 05-results 1440x1080: 0 off-screen graphics
+[Phase 5 layout] 05-results 2560x1080: 0 off-screen graphics

@@ -14,7 +14,6 @@ namespace OmTouk.Gameplay
     {
         static readonly Color GoldColor = FestivalUi.Gold;
         static readonly Color GoGreenColor = FestivalUi.Success;
-        static readonly Color MissRedColor = FestivalUi.Warning;
         static readonly Color TextWhite = FestivalUi.Ivory;
         static readonly Color TextGray = FestivalUi.MutedIvory;
 
@@ -70,15 +69,8 @@ namespace OmTouk.Gameplay
         public GameObject mainMenuPanelRoot;
         public RectTransform mainMenuCardRect;
         public Button playButton;
-        public Button howToPlayButton;
+        public Button practiceButton;
         public Button quitButton;
-
-        [Header("How To Play Elements")]
-        public GameObject howToPlayPanelRoot;
-        public RectTransform howToPlayCardRect;
-        public Text howToPlayObjectiveText;
-        public Button howToPlayBackButton;
-        public Button howToPlayPlayButton;
 
         [Header("Pause Panel Elements")]
         public GameObject pausePanelRoot;
@@ -86,7 +78,7 @@ namespace OmTouk.Gameplay
         public Text pauseStatusText;
         public Button resumeButton;
         public Button pauseRestartButton;
-        public Button pauseHowToPlayButton;
+        public Button pausePracticeButton;
         public Button pauseMainMenuButton;
 
         [Header("Finish Panel Elements")]
@@ -136,8 +128,6 @@ namespace OmTouk.Gameplay
         PaddleGrade _recentGrade = PaddleGrade.None;
         int _recentCombo;
         bool _isBuildingUi;
-        bool _howToPlayFromPause;
-        int _howToPlayOpenedFrame = -1;
         string _activeHintSummary = string.Empty;
         GameObject _lastHighlightedButton;
         readonly List<Button> _managedButtons = new List<Button>(12);
@@ -153,7 +143,6 @@ namespace OmTouk.Gameplay
         public string FinishBestTimeText => finishBestValueText != null ? finishBestValueText.text : string.Empty;
         public string ActiveInputHintsText => _activeHintSummary;
         public bool IsMainMenuVisible => mainMenuPanelRoot != null && mainMenuPanelRoot.activeSelf;
-        public bool IsHowToPlayVisible => howToPlayPanelRoot != null && howToPlayPanelRoot.activeSelf;
         public bool IsCountdownVisible => countdownRoot != null && countdownRoot.activeSelf;
         public bool IsPausePanelVisible => pausePanelRoot != null && pausePanelRoot.activeSelf;
         public bool IsFinishPanelVisible => finishPanelRoot != null && finishPanelRoot.activeSelf;
@@ -162,13 +151,11 @@ namespace OmTouk.Gameplay
             || (timerPanelRoot != null && timerPanelRoot.activeSelf)
             || (progressPanelRoot != null && progressPanelRoot.activeSelf);
         public Button PlayButton => playButton;
-        public Button HowToPlayButton => howToPlayButton;
+        public Button PracticeButton => practiceButton;
         public Button QuitButton => quitButton;
-        public Button HowToPlayBackButton => howToPlayBackButton;
-        public Button HowToPlayPlayButton => howToPlayPlayButton;
         public Button RestartButton => restartButton;
         public Button ResumeButton => resumeButton;
-        public Button PauseHowToPlayButton => pauseHowToPlayButton;
+        public Button PausePracticeButton => pausePracticeButton;
         public Button PauseMainMenuButton => pauseMainMenuButton;
         public Button FinishMainMenuButton => finishMainMenuButton;
 
@@ -212,7 +199,7 @@ namespace OmTouk.Gameplay
             {
                 _popTimer = Mathf.Max(0f, _popTimer - Time.unscaledDeltaTime);
                 float t = _popTimer / 0.25f;
-                countdownBadgeRect.localScale = Vector3.one * (1f + 0.22f * t * t);
+                countdownBadgeRect.localScale = Vector3.one * (1f + 0.11f * t * t);
             }
             else if (countdownBadgeRect != null)
             {
@@ -235,8 +222,8 @@ namespace OmTouk.Gameplay
                 _gradeTimer = Mathf.Max(0f, _gradeTimer - Time.unscaledDeltaTime);
             }
 
-            HandleOverlayNavigationAndCancel();
-            UpdateButtonFocusBorders();
+            HandleOverlayNavigation();
+            UpdateButtonFocus();
 
             if (raceManager != null &&
                 (raceManager.CurrentState == RaceState.Racing || raceManager.CurrentState == RaceState.Countdown))
@@ -418,7 +405,6 @@ namespace OmTouk.Gameplay
         public void HideAllOverlays()
         {
             HideMainMenuPanel();
-            HideHowToPlayPanel();
             HidePausePanel();
             HideFinishPanel();
             ClearEventSystemSelection();
@@ -429,8 +415,6 @@ namespace OmTouk.Gameplay
             BuildUiIfNeeded();
             if (mainMenuPanelRoot == null) return;
 
-            _howToPlayFromPause = false;
-            if (howToPlayPanelRoot != null) howToPlayPanelRoot.SetActive(false);
             if (pausePanelRoot != null) pausePanelRoot.SetActive(false);
             if (finishPanelRoot != null) finishPanelRoot.SetActive(false);
             SetGameplayHudVisible(false);
@@ -444,66 +428,7 @@ namespace OmTouk.Gameplay
         public void HideMainMenuPanel()
         {
             if (mainMenuPanelRoot != null) mainMenuPanelRoot.SetActive(false);
-            SetMenuGlassBlurActive(IsPausePanelVisible || IsFinishPanelVisible || IsHowToPlayVisible);
-        }
-
-        public void ShowHowToPlayPanel(bool openedFromPause)
-        {
-            BuildUiIfNeeded();
-            if (howToPlayPanelRoot == null) return;
-
-            _howToPlayFromPause = openedFromPause;
-            _howToPlayOpenedFrame = Time.frameCount;
-
-            if (mainMenuPanelRoot != null) mainMenuPanelRoot.SetActive(false);
-            if (pausePanelRoot != null) pausePanelRoot.SetActive(false);
-            if (finishPanelRoot != null) finishPanelRoot.SetActive(false);
-
-            if (howToPlayPlayButton != null)
-            {
-                howToPlayPlayButton.gameObject.SetActive(!openedFromPause);
-            }
-
-            PositionHowToPlayButtons(!openedFromPause);
-            ConfigureHowToPlayNavigation(!openedFromPause);
-
-            howToPlayPanelRoot.SetActive(true);
-            SetMenuGlassBlurActive(true);
-            RefreshLayout(howToPlayCardRect);
-            SelectButton(howToPlayBackButton);
-        }
-
-        public void HideHowToPlayPanel()
-        {
-            if (howToPlayPanelRoot != null) howToPlayPanelRoot.SetActive(false);
-            SetMenuGlassBlurActive(IsMainMenuVisible || IsPausePanelVisible || IsFinishPanelVisible);
-        }
-
-        public void CloseHowToPlayToPrevious()
-        {
-            if (!IsHowToPlayVisible) return;
-
-            HideHowToPlayPanel();
-            if (_howToPlayFromPause)
-            {
-                if (pausePanelRoot != null)
-                {
-                    pausePanelRoot.SetActive(true);
-                    SetMenuGlassBlurActive(true);
-                    RefreshLayout(pauseCardRect);
-                }
-                SelectButton(pauseHowToPlayButton != null ? pauseHowToPlayButton : resumeButton);
-            }
-            else
-            {
-                if (mainMenuPanelRoot != null)
-                {
-                    mainMenuPanelRoot.SetActive(true);
-                    SetMenuGlassBlurActive(true);
-                    RefreshLayout(mainMenuCardRect);
-                }
-                SelectButton(howToPlayButton != null ? howToPlayButton : playButton);
-            }
+            SetMenuGlassBlurActive(IsPausePanelVisible || IsFinishPanelVisible);
         }
 
         public void ShowPausePanel()
@@ -519,7 +444,6 @@ namespace OmTouk.Gameplay
             if (pausePanelRoot == null) return;
 
             if (mainMenuPanelRoot != null) mainMenuPanelRoot.SetActive(false);
-            if (howToPlayPanelRoot != null) howToPlayPanelRoot.SetActive(false);
             if (finishPanelRoot != null) finishPanelRoot.SetActive(false);
 
             if (pauseStatusText != null)
@@ -537,7 +461,7 @@ namespace OmTouk.Gameplay
         public void HidePausePanel()
         {
             if (pausePanelRoot != null) pausePanelRoot.SetActive(false);
-            SetMenuGlassBlurActive(IsMainMenuVisible || IsFinishPanelVisible || IsHowToPlayVisible);
+            SetMenuGlassBlurActive(IsMainMenuVisible || IsFinishPanelVisible);
         }
 
         public void ShowFinishPanel(float completionSeconds, float bestSeconds, bool isNewBest, int attemptNumber)
@@ -546,7 +470,6 @@ namespace OmTouk.Gameplay
             if (finishPanelRoot == null) return;
 
             if (mainMenuPanelRoot != null) mainMenuPanelRoot.SetActive(false);
-            if (howToPlayPanelRoot != null) howToPlayPanelRoot.SetActive(false);
             if (pausePanelRoot != null) pausePanelRoot.SetActive(false);
             SetMenuGlassBlurActive(false);
 
@@ -582,6 +505,7 @@ namespace OmTouk.Gameplay
                 CreateFinishResults(finishCardRect);
             }
 
+            if (_finishPlacement != null) _finishPlacement.text = "—";
             for (int i = 0; i < finishResultRows.Length; i++)
             {
                 FinishResultRow row = finishResultRows[i];
@@ -594,9 +518,15 @@ namespace OmTouk.Gameplay
                 row.time.text = racer.HasFinished ? RaceManager.FormatRaceTime(racer.FinishTime) : "UNFINISHED";
                 Color color = racer.Boat == playerBoat ? GoldColor : racer.HasFinished ? TextWhite : TextGray;
                 row.place.color = row.racerName.color = row.time.color = color;
+                bool player = racer.Boat == playerBoat;
+                if (player && racer.HasFinished && _finishPlacement != null)
+                    _finishPlacement.text = FormatPlacement(racer.FinishPosition);
+                if (row.place.transform.parent.Find("Row silhouette")?.GetComponent<FestivalMark>() is FestivalMark stripe)
+                    stripe.color = player ? FestivalUi.PlayerRow : ResultsRowTint;
             }
 
             finishCoinsText.gameObject.SetActive(coinManager != null);
+            if (_finishCoinMark != null) _finishCoinMark.gameObject.SetActive(coinManager != null);
             if (coinManager != null)
                 finishCoinsText.text = $"COINS  {coinManager.CoinsCollected} / {coinManager.TotalCoins}";
         }
@@ -604,7 +534,7 @@ namespace OmTouk.Gameplay
         public void HideFinishPanel()
         {
             if (finishPanelRoot != null) finishPanelRoot.SetActive(false);
-            SetMenuGlassBlurActive(IsMainMenuVisible || IsPausePanelVisible || IsHowToPlayVisible);
+            SetMenuGlassBlurActive(IsMainMenuVisible || IsPausePanelVisible);
             if (inputHintsRoot != null && !IsMainMenuVisible) inputHintsRoot.SetActive(true);
         }
 
@@ -612,21 +542,6 @@ namespace OmTouk.Gameplay
         {
             if (raceManager == null) raceManager = FindFirstObjectByType<RaceManager>();
             raceManager?.StartRace();
-        }
-
-        public void OnHowToPlayButtonClicked()
-        {
-            ShowHowToPlayPanel(openedFromPause: false);
-        }
-
-        public void OnPauseHowToPlayButtonClicked()
-        {
-            ShowHowToPlayPanel(openedFromPause: true);
-        }
-
-        public void OnHowToPlayBackButtonClicked()
-        {
-            CloseHowToPlayToPrevious();
         }
 
         public void OnMainMenuButtonClicked()
@@ -685,12 +600,9 @@ namespace OmTouk.Gameplay
                 && !hasLegacyPauseCard
                 && !hasLegacyFinishCard
                 && mainMenuPanelRoot != null
-                && howToPlayPanelRoot != null
                 && playButton != null
-                && howToPlayButton != null
+                && practiceButton != null
                 && quitButton != null
-                && howToPlayBackButton != null
-                && howToPlayPlayButton != null
                 && countdownRoot != null
                 && finishPanelRoot != null
                 && pausePanelRoot != null
@@ -704,13 +616,13 @@ namespace OmTouk.Gameplay
                 && finishMainMenuButton != null
                 && resumeButton != null
                 && pauseRestartButton != null
-                && pauseHowToPlayButton != null
+                && pausePracticeButton != null
                 && pauseMainMenuButton != null
                 && inputHintsRow != null)
             {
                 if (!_festivalThemeApplied)
                 {
-                    bool themedHud = timerPanelRoot.TryGetComponent(out Image surface) && surface.color == FestivalUi.River;
+                    bool themedHud = timerPanelRoot.transform.Find("Surface silhouette") != null;
                     if (!HasGameplayHud || !themedHud) RebuildGameplayHud();
                     ApplyFestivalTheme(GetComponentInChildren<Canvas>(true));
                 }
@@ -762,7 +674,6 @@ namespace OmTouk.Gameplay
                 _managedButtons.Clear();
                 CreateGameplayHud(rootRect);
                 CreateMainMenuPanel(rootRect);
-                CreateHowToPlayPanel(rootRect);
                 CreatePausePanel(rootRect);
                 CreateFinishPanel(rootRect);
                 _festivalThemeApplied = false;
@@ -825,13 +736,9 @@ namespace OmTouk.Gameplay
         void HookButtons()
         {
             BindRuntimeListener(playButton, OnPlayButtonClicked);
-            BindRuntimeListener(howToPlayButton, OnHowToPlayButtonClicked);
             BindRuntimeListener(quitButton, OnQuitButtonClicked);
-            BindRuntimeListener(howToPlayBackButton, OnHowToPlayBackButtonClicked);
-            BindRuntimeListener(howToPlayPlayButton, OnPlayButtonClicked);
             BindRuntimeListener(resumeButton, OnResumeButtonClicked);
             BindRuntimeListener(pauseRestartButton, OnRestartButtonClicked);
-            BindRuntimeListener(pauseHowToPlayButton, OnPauseHowToPlayButtonClicked);
             BindRuntimeListener(pauseMainMenuButton, OnMainMenuButtonClicked);
             BindRuntimeListener(restartButton, OnRestartButtonClicked);
             BindRuntimeListener(finishMainMenuButton, OnMainMenuButtonClicked);
@@ -852,13 +759,11 @@ namespace OmTouk.Gameplay
             _managedButtons.Clear();
             void Add(Button btn) { if (btn != null) _managedButtons.Add(btn); }
             Add(playButton);
-            Add(howToPlayButton);
+            Add(practiceButton);
             Add(quitButton);
-            Add(howToPlayBackButton);
-            Add(howToPlayPlayButton);
             Add(resumeButton);
             Add(pauseRestartButton);
-            Add(pauseHowToPlayButton);
+            Add(pausePracticeButton);
             Add(pauseMainMenuButton);
             Add(restartButton);
             Add(finishMainMenuButton);
@@ -866,22 +771,9 @@ namespace OmTouk.Gameplay
 
         void ConfigureAllNavigation()
         {
-            LinkVerticalCycle(playButton, howToPlayButton, quitButton);
-            LinkVerticalCycle(resumeButton, pauseRestartButton, pauseHowToPlayButton, pauseMainMenuButton);
+            LinkVerticalCycle(playButton, practiceButton, quitButton);
+            LinkVerticalCycle(resumeButton, pauseRestartButton, pausePracticeButton, pauseMainMenuButton);
             LinkHorizontalCycle(restartButton, finishMainMenuButton);
-            ConfigureHowToPlayNavigation(howToPlayPlayButton != null && howToPlayPlayButton.gameObject.activeSelf);
-        }
-
-        void ConfigureHowToPlayNavigation(bool showPlayShortcut)
-        {
-            if (showPlayShortcut)
-            {
-                LinkHorizontalCycle(howToPlayBackButton, howToPlayPlayButton);
-            }
-            else if (howToPlayBackButton != null)
-            {
-                howToPlayBackButton.navigation = new Navigation { mode = Navigation.Mode.None };
-            }
         }
 
         static void LinkVerticalCycle(params Button[] buttons)
@@ -918,25 +810,15 @@ namespace OmTouk.Gameplay
             }
         }
 
-        void HandleOverlayNavigationAndCancel()
+        void HandleOverlayNavigation()
         {
             if (!Application.isPlaying) return;
 
-            bool anyOverlayOpen = IsMainMenuVisible || IsHowToPlayVisible || IsPausePanelVisible || IsFinishPanelVisible;
+            bool anyOverlayOpen = IsMainMenuVisible || IsPausePanelVisible || IsFinishPanelVisible;
             if (!anyOverlayOpen) return;
 
             Keyboard kb = Keyboard.current;
             Gamepad pad = Gamepad.current;
-
-            if (IsHowToPlayVisible && _howToPlayOpenedFrame != Time.frameCount)
-            {
-                bool eastPressed = pad != null && pad.buttonEast.wasPressedThisFrame;
-                if (eastPressed)
-                {
-                    CloseHowToPlayToPrevious();
-                    return;
-                }
-            }
 
             if (EventSystem.current != null && EventSystem.current.currentSelectedGameObject == null)
             {
@@ -949,15 +831,14 @@ namespace OmTouk.Gameplay
                                                     || pad.dpad.left.wasPressedThisFrame || pad.dpad.right.wasPressedThisFrame));
                 if (navInput)
                 {
-                    if (IsHowToPlayVisible) SelectButton(howToPlayBackButton);
-                    else if (IsPausePanelVisible) SelectButton(resumeButton);
+                    if (IsPausePanelVisible) SelectButton(resumeButton);
                     else if (IsMainMenuVisible) SelectButton(playButton);
                     else if (IsFinishPanelVisible) SelectButton(restartButton);
                 }
             }
         }
 
-        void UpdateButtonFocusBorders()
+        void UpdateButtonFocus()
         {
             GameObject selected = EventSystem.current != null ? EventSystem.current.currentSelectedGameObject : null;
             if (selected == _lastHighlightedButton) return;
@@ -972,11 +853,7 @@ namespace OmTouk.Gameplay
                 {
                     focusBar.gameObject.SetActive(btn.gameObject == selected);
                 }
-                Transform borderTransform = btn.transform.Find("Border");
-                if (borderTransform == null) continue;
-                Image borderImg = borderTransform.GetComponent<Image>();
-                if (borderImg == null) continue;
-                borderImg.color = btn.gameObject == selected ? FestivalUi.Focus : GetButtonBorder(btn);
+
             }
         }
 
@@ -985,7 +862,7 @@ namespace OmTouk.Gameplay
             if (btn == null || EventSystem.current == null) return;
             EventSystem.current.SetSelectedGameObject(null);
             EventSystem.current.SetSelectedGameObject(btn.gameObject);
-            UpdateButtonFocusBorders();
+            UpdateButtonFocus();
         }
 
         static void ClearEventSystemSelection()
@@ -993,25 +870,6 @@ namespace OmTouk.Gameplay
             if (EventSystem.current != null)
             {
                 EventSystem.current.SetSelectedGameObject(null);
-            }
-        }
-
-        void PositionHowToPlayButtons(bool showPlayShortcut)
-        {
-            if (howToPlayBackButton != null)
-            {
-                RectTransform backRect = howToPlayBackButton.GetComponent<RectTransform>();
-                backRect.anchorMin = backRect.anchorMax = showPlayShortcut
-                    ? new Vector2(0.35f, 0.085f)
-                    : new Vector2(0.5f, 0.085f);
-                backRect.anchoredPosition = Vector2.zero;
-            }
-
-            if (howToPlayPlayButton != null)
-            {
-                RectTransform playRect = howToPlayPlayButton.GetComponent<RectTransform>();
-                playRect.anchorMin = playRect.anchorMax = new Vector2(0.65f, 0.085f);
-                playRect.anchoredPosition = Vector2.zero;
             }
         }
 
@@ -1063,7 +921,7 @@ namespace OmTouk.Gameplay
             playButton = CreateStyledButton("PlayButton", content, "PLAY",
                 new Vector2(0.5f, 0.510f), new Vector2(340f, 64f));
 
-            howToPlayButton = CreateStyledButton("HowToPlayButton", content, "HOW TO PLAY",
+            practiceButton = CreateStyledButton("PracticeButton", content, "Practice",
                 new Vector2(0.5f, 0.438f), new Vector2(340f, 56f));
 
             quitButton = CreateStyledButton("QuitButton", content, "QUIT",
@@ -1075,6 +933,7 @@ namespace OmTouk.Gameplay
         void SetMenuGlassBlurActive(bool active)
         {
             if (!Application.isPlaying) return;
+            active &= !IsMainMenuVisible;
 
             if (active && _menuBlurVolume == null)
             {
@@ -1103,125 +962,6 @@ namespace OmTouk.Gameplay
                 _menuBlurVolume.weight = active ? 1f : 0f;
                 _menuBlurVolume.gameObject.SetActive(active);
             }
-        }
-
-        void CreateHowToPlayPanel(RectTransform parent)
-        {
-            GameObject backdrop = new GameObject("HowToPlayPanel", typeof(RectTransform), typeof(Image));
-            backdrop.transform.SetParent(parent, false);
-            howToPlayPanelRoot = backdrop;
-
-            RectTransform backdropRect = backdrop.GetComponent<RectTransform>();
-            backdropRect.anchorMin = Vector2.zero;
-            backdropRect.anchorMax = Vector2.one;
-            backdropRect.offsetMin = Vector2.zero;
-            backdropRect.offsetMax = Vector2.zero;
-
-            RectTransform card = CreateBox("HowToPlayCard", backdropRect,
-                new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
-                Vector2.zero, new Vector2(960f, 670f), Color.white, HudStroke);
-            howToPlayCardRect = card;
-
-            RectTransform ribbon = CreateSolidBox("TutorialHeaderRibbon", card, Color.clear,
-                new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f),
-                new Vector2(0f, -12f), new Vector2(-32f, 36f));
-
-            CreateText("TutorialBannerText", ribbon, "QUICK GUIDE  -  TUTORIAL", 15, FontStyle.Bold,
-                GoldColor, TextAnchor.MiddleCenter, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
-
-            CreateText("TutorialTitleText", card, "HOW TO PLAY", 44, FontStyle.Bold,
-                TextWhite, TextAnchor.MiddleCenter, new Vector2(0f, 0.80f), new Vector2(1f, 0.91f),
-                new Vector2(24f, 0f), new Vector2(-24f, 0f));
-
-            // 1. Objective card
-            RectTransform objectiveBox = CreateBox("ObjectiveCard", card,
-                new Vector2(0.5f, 0.70f), new Vector2(0.5f, 0.70f), new Vector2(0.5f, 0.5f),
-                Vector2.zero, new Vector2(860f, 92f), Color.white, HudStroke);
-
-            CreateText("ObjectiveLabel", objectiveBox, "OBJECTIVE", 13, FontStyle.Bold,
-                GoldColor, TextAnchor.UpperLeft, new Vector2(0f, 1f), new Vector2(1f, 1f),
-                new Vector2(22f, -28f), new Vector2(-22f, -10f));
-
-            howToPlayObjectiveText = CreateText("ObjectiveText", objectiveBox,
-                "Race 3 AI longboats down the river. Pass every checkpoint in order and cross the festival finish line first!",
-                18, FontStyle.Normal, TextWhite, TextAnchor.MiddleLeft,
-                new Vector2(0f, 0.08f), new Vector2(1f, 0.72f),
-                new Vector2(22f, 0f), new Vector2(-22f, 0f));
-
-            // 2. Controls grid
-            CreateText("ControlsSectionLabel", card, "CONTROLS", 14, FontStyle.Bold,
-                GoldColor, TextAnchor.MiddleLeft, new Vector2(0.052f, 0.585f), new Vector2(0.95f, 0.625f),
-                Vector2.zero, Vector2.zero);
-
-            CreateTutorialControlRow(card, "Ctrl_Steer", new Vector2(0.275f, 0.505f), "A / D\nLeft / Right",
-                "STEER BOAT", "Turn left or right around bends and hazards");
-            CreateTutorialControlRow(card, "Ctrl_Paddle", new Vector2(0.725f, 0.505f), "SPACE",
-                "PADDLE ON BEAT", "Press as the marker hits the center zone");
-            CreateTutorialControlRow(card, "Ctrl_Pause", new Vector2(0.275f, 0.375f), "ESC",
-                "PAUSE RACE", "Freeze boat physics and race timer");
-            CreateTutorialControlRow(card, "Ctrl_Restart", new Vector2(0.725f, 0.375f), "R",
-                "QUICK RESTART", "Reset straight back to the starting line");
-
-            // 3. Timing & Tips card
-            RectTransform tipsBox = CreateBox("TipsCard", card,
-                new Vector2(0.5f, 0.225f), new Vector2(0.5f, 0.225f), new Vector2(0.5f, 0.5f),
-                Vector2.zero, new Vector2(860f, 114f), Color.white, HudStroke);
-
-            CreateText("TipsLabel", tipsBox, "PADDLE TIMING & RACING TIPS", 13, FontStyle.Bold,
-                GoldColor, TextAnchor.UpperLeft, new Vector2(0f, 1f), new Vector2(1f, 1f),
-                new Vector2(22f, -28f), new Vector2(-22f, -10f));
-
-            CreateTimingPill(tipsBox, "Pill_Perfect", new Vector2(0.18f, 0.55f), GoGreenColor, "PERFECT - Big Boost");
-            CreateTimingPill(tipsBox, "Pill_Good", new Vector2(0.50f, 0.55f), GoldColor, "GOOD - Steady Boost");
-            CreateTimingPill(tipsBox, "Pill_Miss", new Vector2(0.82f, 0.55f), MissRedColor, "MISS - Combo Reset");
-
-            CreateText("TipsText", tipsBox,
-                "Avoid rocks, floating logs, and riverbanks - sharp turns slow your boost. If you get stuck, your boat recovers automatically.",
-                16, FontStyle.Normal, TextGray, TextAnchor.MiddleCenter,
-                new Vector2(0f, 0.06f), new Vector2(1f, 0.36f),
-                new Vector2(24f, 0f), new Vector2(-24f, 0f));
-
-            howToPlayBackButton = CreateStyledButton("HowToPlayBackButton", card, "BACK",
-                new Vector2(0.35f, 0.085f), new Vector2(240f, 54f));
-
-            howToPlayPlayButton = CreateStyledButton("HowToPlayPlayButton", card, "START RACE",
-                new Vector2(0.65f, 0.085f), new Vector2(240f, 54f));
-
-            backdrop.SetActive(false);
-        }
-
-        void CreateTutorialControlRow(RectTransform parent, string name, Vector2 anchorCenter, string keyLabel, string title, string detail)
-        {
-            RectTransform row = CreateBox(name, parent,
-                anchorCenter, anchorCenter, new Vector2(0.5f, 0.5f),
-                Vector2.zero, new Vector2(420f, 76f), Color.white, HudStroke);
-
-            RectTransform keyBadge = CreateBox("KeyBadge", row,
-                new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f),
-                new Vector2(14f, 0f), new Vector2(150f, 44f), HudSurface, HudStroke);
-
-            CreateText("KeyText", keyBadge, keyLabel, 14, FontStyle.Bold,
-                GoldColor, TextAnchor.MiddleCenter, Vector2.zero, Vector2.one,
-                new Vector2(6f, 2f), new Vector2(-6f, -2f));
-
-            CreateText("TitleText", row, title, 16, FontStyle.Bold,
-                TextWhite, TextAnchor.UpperLeft, new Vector2(0f, 0.50f), new Vector2(1f, 0.92f),
-                new Vector2(178f, 0f), new Vector2(-14f, -4f));
-
-            CreateText("DetailText", row, detail, 13, FontStyle.Normal,
-                TextGray, TextAnchor.LowerLeft, new Vector2(0f, 0.08f), new Vector2(1f, 0.54f),
-                new Vector2(178f, 4f), new Vector2(-14f, 0f));
-        }
-
-        void CreateTimingPill(RectTransform parent, string name, Vector2 anchorCenter, Color accentColor, string label)
-        {
-            RectTransform pill = CreateBox(name, parent,
-                anchorCenter, anchorCenter, new Vector2(0.5f, 0.5f),
-                Vector2.zero, new Vector2(252f, 32f), HudSurface, HudStroke);
-
-            CreateText("PillText", pill, label, 14, FontStyle.Bold,
-                accentColor, TextAnchor.MiddleCenter, Vector2.zero, Vector2.one,
-                new Vector2(8f, 0f), new Vector2(-8f, 0f));
         }
 
         void CreatePausePanel(RectTransform parent)
@@ -1275,7 +1015,7 @@ namespace OmTouk.Gameplay
             pauseRestartButton = CreateStyledButton("PauseRestartButton", content, "RESTART RACE",
                 new Vector2(0.5f, 0.440f), new Vector2(340f, 52f));
 
-            pauseHowToPlayButton = CreateStyledButton("PauseHowToPlayButton", content, "HOW TO PLAY",
+            pausePracticeButton = CreateStyledButton("PausePracticeButton", content, "Practice",
                 new Vector2(0.5f, 0.375f), new Vector2(340f, 52f));
 
             pauseMainMenuButton = CreateStyledButton("PauseMainMenuButton", content, "MAIN MENU",

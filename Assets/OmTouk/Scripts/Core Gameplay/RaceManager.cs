@@ -222,7 +222,6 @@ namespace OmTouk.Gameplay
                 racer.StuckSeconds = 0f;
             _recoveryTick = 0f;
             SetState(RaceState.Paused);
-            raceUi?.HideHowToPlayPanel();
             raceUi?.ShowPausePanel(ElapsedTime, RaceProgress);
             RefreshUi();
         }
@@ -232,7 +231,6 @@ namespace OmTouk.Gameplay
             if (CurrentState != RaceState.Paused) return;
 
             Time.timeScale = 1f;
-            raceUi?.HideHowToPlayPanel();
             raceUi?.HidePausePanel();
             SetState(RaceState.Racing);
 
@@ -566,7 +564,6 @@ namespace OmTouk.Gameplay
         void CheckRestartKeys()
         {
             if (CurrentState == RaceState.PreRace) return;
-            if (raceUi != null && raceUi.IsHowToPlayVisible) return;
 
             Keyboard kb = Keyboard.current;
             if (kb != null && kb.rKey.wasPressedThisFrame)
@@ -593,12 +590,6 @@ namespace OmTouk.Gameplay
 
         void OnPauseInput()
         {
-            if (raceUi != null && raceUi.IsHowToPlayVisible)
-            {
-                raceUi.CloseHowToPlayToPrevious();
-                return;
-            }
-
             TogglePause();
         }
 
@@ -606,7 +597,6 @@ namespace OmTouk.Gameplay
         {
             if (_isResettingBoat) return;
             if (CurrentState == RaceState.PreRace) return;
-            if (raceUi != null && raceUi.IsHowToPlayVisible) return;
             RestartRace();
         }
 
