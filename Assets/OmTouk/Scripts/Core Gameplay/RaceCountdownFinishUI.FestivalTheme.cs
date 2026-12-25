@@ -6,164 +6,198 @@ namespace OmTouk.Gameplay
 {
     public partial class RaceCountdownFinishUI
     {
+        [SerializeField] Font festivalDisplayFont;
         bool _festivalThemeApplied;
+        Text _finishPlacement;
+        FestivalMark _finishCoinMark;
+        static readonly Color ResultsRowTint = new Color(0.24f, 0.165f, 0.133f, .23f);
 
         void ApplyFestivalTheme(Canvas canvas)
         {
             if (_festivalThemeApplied) return;
             _festivalThemeApplied = true;
 
-            // Expand preserves 1920 × 1080 layout space even at narrower or wider desktop ratios.
+            // Expand keeps the authored minimum canvas area across desktop aspect ratios.
             if (canvas != null && canvas.TryGetComponent(out CanvasScaler scaler))
                 scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.Expand;
-
-            ApplyScrim(mainMenuPanelRoot, 0.16f);
-            ApplyScrim(howToPlayPanelRoot, 0.67f);
-            ApplyScrim(pausePanelRoot, 0.67f);
-            ApplyScrim(finishPanelRoot, 0.67f);
 
             StyleMainMenu();
             StylePauseMenu();
             StyleFinishPanel();
-            StyleTutorial();
 
             foreach (Button button in new[]
             {
-                playButton, howToPlayButton, quitButton, howToPlayBackButton, howToPlayPlayButton,
-                resumeButton, pauseRestartButton, pauseHowToPlayButton, pauseMainMenuButton,
-                restartButton, finishMainMenuButton
+                playButton, practiceButton, quitButton, resumeButton, pauseRestartButton,
+                pausePracticeButton, pauseMainMenuButton, restartButton, finishMainMenuButton
             })
             {
                 if (button == null) continue;
                 DisableGlass(button.transform);
-                FestivalUi.StyleButton(button, FindImage(button.transform, "Border"), IsPrimaryButton(button));
+                FestivalUi.StyleButton(button, button == playButton || button == resumeButton || button == restartButton);
                 Text label = button.GetComponentInChildren<Text>(true);
-                FestivalUi.StyleLabel(label, FestivalUi.Action, FestivalUi.Ivory, FontStyle.Bold);
+                label.alignment = TextAnchor.MiddleLeft;
+                label.rectTransform.offsetMin = new Vector2(53f, 0f);
+                label.rectTransform.offsetMax = new Vector2(-34f, 0f);
+                FestivalUi.StyleLabel(label, 24, FestivalUi.Ivory, FontStyle.Bold);
             }
         }
 
         void StyleMainMenu()
         {
-            var card = mainMenuCardRect;
-            var leftCenter = new Vector2(0f, .5f);
-            SetFrame(card, leftCenter, leftCenter, new Vector2(84f, 0f), new Vector2(532f, 510f));
-            StyleCardBacking(card);
-            if (card.Find("FestivalName") == null)
-            {
-                CreateText("FestivalName", card, "BON OM TOUK", FestivalUi.Caption, FontStyle.Bold,
-                    FestivalUi.Gold, TextAnchor.MiddleCenter, new Vector2(0f, 1f), Vector2.one,
-                    new Vector2(42f, -76f), new Vector2(-42f, -42f));
-            }
-            PlaceTitle(card, "MainMenuTitleText", 70f, 96f, FestivalUi.Display);
-            Text subtitle = PlaceTitle(card, "MainMenuSubtitleText", 164f, 37f, FestivalUi.Body);
-            subtitle.text = "Khmer longboat racing";
-            subtitle.color = FestivalUi.MutedIvory;
-            PlaceRule(card, "MainMenuDivider", 224f, 378f);
-            PlaceButton(playButton, 258f, 60f, 356f);
-            PlaceButton(howToPlayButton, 332f, 53f, 356f);
-            PlaceButton(quitButton, 399f, 53f, 356f);
+            RectTransform content = mainMenuCardRect;
+            SetFrame(content, new Vector2(0f, .5f), new Vector2(0f, .5f),
+                new Vector2(104f, 34f), new Vector2(610f, 536f));
+            HideLegacyBacking(content);
+            Backdrop(mainMenuPanelRoot, .03f, FestivalMark.Shape.FadeLeft, .96f, .63f);
+            FestivalUi.AddReveal(content.gameObject);
+
+            var weave = FestivalUi.Mark(content, "Woven trim", FestivalMark.Shape.Weave, FestivalUi.Gold);
+            Place(weave.rectTransform, 0f, 20f, 106f, 16f);
+            AddLabel(content, "FestivalName", "BON OM TOUK", 23, FestivalUi.Gold, 0f, 52f, 440f, 34f);
+            Restyle(content, "MainMenuTitleText", "OM TOUK", 144, FestivalUi.Ivory,
+                -5f, 81f, 590f, 156f, festivalDisplayFont);
+            Restyle(content, "MainMenuSubtitleText", "Khmer longboat racing", 26, FestivalUi.Ivory,
+                0f, 246f, 540f, 38f);
+            PlaceRule(content, "MainMenuDivider", 0f, 305f, 396f);
+
+            Place((RectTransform)playButton.transform, 0f, 346f, 360f, 58f);
+            Place((RectTransform)practiceButton.transform, 0f, 418f, 278f, 49f);
+            Place((RectTransform)quitButton.transform, 0f, 476f, 248f, 49f);
         }
 
         void StylePauseMenu()
         {
-            var card = pauseCardRect;
-            var center = new Vector2(.5f, .5f);
-            SetFrame(card, center, center, Vector2.zero, new Vector2(504f, 500f));
-            StyleCardBacking(card);
-            PlaceTitle(card, "PauseTitleText", 36f, 68f, FestivalUi.Heading);
-            PlaceTitle(card, "PauseStatusText", 108f, 30f, FestivalUi.Body).color = FestivalUi.MutedIvory;
-            PlaceRule(card, "PauseDivider", 162f, 378f);
-            PlaceButton(resumeButton, 192f, 58f, 356f);
-            PlaceButton(pauseRestartButton, 264f, 51f, 356f);
-            PlaceButton(pauseHowToPlayButton, 328f, 51f, 356f);
-            PlaceButton(pauseMainMenuButton, 392f, 51f, 356f);
+            RectTransform content = pauseCardRect;
+            SetFrame(content, new Vector2(1f, .5f), new Vector2(1f, .5f),
+                new Vector2(-92f, 0f), new Vector2(506f, 550f));
+            HideLegacyBacking(content);
+            Backdrop(pausePanelRoot, .18f, FestivalMark.Shape.FadeRight, .98f, .70f);
+            FestivalUi.AddReveal(content.gameObject);
+
+            var weave = FestivalUi.Mark(content, "Woven trim", FestivalMark.Shape.Weave, FestivalUi.Gold);
+            Place(weave.rectTransform, 0f, 29f, 108f, 15f);
+            Restyle(content, "PauseTitleText", "RACE PAUSED", 76, FestivalUi.Ivory,
+                -3f, 54f, 500f, 106f, festivalDisplayFont);
+            Restyle(content, "PauseStatusText", null, 19, FestivalUi.MutedIvory, 0f, 176f, 500f, 32f);
+            PlaceRule(content, "PauseDivider", 0f, 222f, 425f);
+            Place((RectTransform)resumeButton.transform, 0f, 255f, 362f, 58f);
+            Place((RectTransform)pauseRestartButton.transform, 0f, 332f, 330f, 48f);
+            Place((RectTransform)pausePracticeButton.transform, 0f, 391f, 298f, 48f);
+            Place((RectTransform)pauseMainMenuButton.transform, 0f, 450f, 266f, 48f);
         }
 
         void StyleFinishPanel()
         {
-            var card = finishCardRect;
+            RectTransform content = finishCardRect;
             var center = new Vector2(.5f, .5f);
-            SetFrame(card, center, center, Vector2.zero, new Vector2(756f, 642f));
-            StyleCardBacking(card);
-            PlaceTitle(card, "FinishTitleText", 24f, 64f, FestivalUi.Heading);
-            PlaceTitle(card, "FinishRecordText", 87f, 26f, FestivalUi.Caption).color = FestivalUi.Success;
-            PlaceRule(card, "FinishDivider", 134f, 640f);
+            SetFrame(content, center, center, Vector2.zero, new Vector2(1280f, 665f));
+            HideLegacyBacking(content);
+            Backdrop(finishPanelRoot, .89f, FestivalMark.Shape.FadeLeft, .25f, .70f);
+            FestivalUi.AddReveal(content.gameObject);
 
-            Transform time = card.Find("CompletionTimeCard");
-            PlaceAtTop((RectTransform)time, 154f, 134f, 640f);
-            StyleSurface(time, FestivalUi.WoodInset);
-            PlaceFinishResults(card.Find("RaceResults"));
+            var weave = FestivalUi.Mark(content, "Woven trim", FestivalMark.Shape.Weave, FestivalUi.Gold);
+            Place(weave.rectTransform, 0f, 14f, 111f, 16f);
+            Restyle(content, "FinishTitleText", null, 70, FestivalUi.Ivory, 0f, 43f, 650f, 98f, festivalDisplayFont);
+            PlaceRule(content, "FinishDivider", 0f, 150f, 1280f);
+            AddLabel(content, "Placement label", "FINISHING POSITION", 17, FestivalUi.MutedIvory, 2f, 193f, 450f, 27f);
+            _finishPlacement = AddLabel(content, "Final placement", "—", 124, FestivalUi.Gold,
+                -2f, 220f, 440f, 143f, festivalDisplayFont);
 
-            PlaceButton(restartButton, 554f, 56f, 264f, -146f);
-            PlaceButton(finishMainMenuButton, 554f, 56f, 264f, 146f);
+            Transform time = content.Find("CompletionTimeCard");
+            Place((RectTransform)time, 0f, 375f, 500f, 150f);
+            ClearSurface(time);
+            Restyle((RectTransform)time, "FinishTimeLabelText", null, 17, FestivalUi.MutedIvory, 0f, 0f, 300f, 24f);
+            Restyle((RectTransform)time, "FinishTimeValueText", null, 70, FestivalUi.Ivory,
+                0f, 22f, 480f, 83f, festivalDisplayFont);
+            Restyle((RectTransform)time, "BestLabel", "PERSONAL BEST", 16, FestivalUi.MutedIvory, 0f, 117f, 142f, 28f);
+            Restyle((RectTransform)time, "FinishBestValueText", null, 25, FestivalUi.Gold, 150f, 115f, 190f, 31f, festivalDisplayFont);
+            Restyle((RectTransform)time, "AttemptLabel", "RUN", 15, FestivalUi.MutedIvory, 369f, 117f, 45f, 25f);
+            Restyle((RectTransform)time, "FinishAttemptText", null, 22, FestivalUi.Ivory, 420f, 115f, 70f, 28f, festivalDisplayFont);
+            Restyle(content, "FinishRecordText", null, 16, FestivalUi.Success, 304f, 381f, 200f, 24f);
+
+            if (finishCoinsText != null)
+            {
+                finishCoinsText.rectTransform.SetParent(content, false);
+                Place(finishCoinsText.rectTransform, 32f, 553f, 375f, 36f);
+                finishCoinsText.alignment = TextAnchor.MiddleLeft;
+                FestivalUi.StyleLabel(finishCoinsText, 24, FestivalUi.Gold, FontStyle.Bold, festivalDisplayFont);
+                _finishCoinMark = FestivalUi.Mark(content, "Results coin mark", FestivalMark.Shape.Coin, FestivalUi.Gold);
+                Place(_finishCoinMark.rectTransform, 0f, 560f, 22f, 22f);
+            }
+
+            PlaceFinishResults(content.Find("RaceResults"));
+            Place((RectTransform)restartButton.transform, 600f, 563f, 323f, 58f);
+            Place((RectTransform)finishMainMenuButton.transform, 945f, 563f, 315f, 58f);
         }
 
-        static void PlaceFinishResults(Transform panel)
+        void PlaceFinishResults(Transform panel)
         {
             if (panel == null) return;
-            PlaceAtTop((RectTransform)panel, 307f, 220f, 640f);
-            StyleSurface(panel, FestivalUi.WoodInset);
-            SetLabelColor(panel, "ResultsHeading", FestivalUi.Gold);
-        }
-
-        void StyleTutorial()
-        {
-            var card = howToPlayCardRect;
-            card.sizeDelta = new Vector2(960f, 720f);
-            StyleSurface(card, FestivalUi.DarkWood);
-            SetLabelColor(card, "TutorialHeaderRibbon/TutorialBannerText", FestivalUi.Gold);
-            card.Find("TutorialHeaderRibbon/TutorialBannerText").GetComponent<Text>().text = "QUICK GUIDE";
-            SetLabelColor(card, "TutorialTitleText", FestivalUi.Ivory);
-            SetLabelColor(card, "ControlsSectionLabel", FestivalUi.Gold);
-            StyleSurface(card.Find("ObjectiveCard"), FestivalUi.WoodInset);
-            StyleSurface(card.Find("TipsCard"), FestivalUi.WoodInset);
-
-            foreach (string control in new[] { "Ctrl_Steer", "Ctrl_Paddle", "Ctrl_Pause", "Ctrl_Restart" })
+            var rect = (RectTransform)panel;
+            Place(rect, 600f, 186f, 680f, 340f);
+            ClearSurface(panel);
+            Restyle(rect, "ResultsHeading", "STANDINGS", 31, FestivalUi.Ivory, 0f, 0f, 680f, 56f, festivalDisplayFont);
+            AddLabel(rect, "Place column", "POS", 15, FestivalUi.MutedIvory, 12f, 58f, 80f, 27f);
+            AddLabel(rect, "Racer column", "RACER", 15, FestivalUi.MutedIvory, 124f, 58f, 220f, 27f);
+            var time = AddLabel(rect, "Time column", "TIME", 15, FestivalUi.MutedIvory, 510f, 58f, 144f, 27f);
+            time.alignment = TextAnchor.MiddleRight;
+            for (int i = 0; i < finishResultRows.Length; i++)
             {
-                Transform row = card.Find(control);
-                StyleSurface(row, FestivalUi.WoodInset);
-                StyleSurface(row.Find("KeyBadge"), FestivalUi.DarkWood);
-                SetLabelColor(row, "TitleText", FestivalUi.Ivory);
-                SetLabelColor(row, "DetailText", FestivalUi.MutedIvory);
-                SetLabelColor(row, "KeyBadge/KeyText", FestivalUi.Gold);
+                FinishResultRow row = finishResultRows[i];
+                var rowRect = (RectTransform)row.place.transform.parent;
+                Place(rowRect, 0f, 95f + i * 57f, 680f, 54f);
+                var stripe = FestivalUi.Mark(rowRect, "Row silhouette", FestivalMark.Shape.Instrument, ResultsRowTint);
+                FestivalUi.Stretch(stripe.rectTransform);
+                stripe.transform.SetAsFirstSibling();
+                var rule = rowRect.Find("Row rule") as RectTransform;
+                if (rule == null)
+                    rule = CreateSolidBox("Row rule", rowRect, FestivalUi.WoodInset,
+                        Vector2.up, Vector2.up, Vector2.up, Vector2.zero, Vector2.zero);
+                Place(rule, 12f, 52f, 642f, 1f);
+
+                row.place.alignment = row.racerName.alignment = TextAnchor.MiddleLeft;
+                row.time.alignment = TextAnchor.MiddleRight;
+                Place(row.place.rectTransform, 12f, 0f, 100f, 54f);
+                Place(row.racerName.rectTransform, 124f, 0f, 310f, 54f);
+                Place(row.time.rectTransform, 454f, 0f, 200f, 54f);
+                FestivalUi.StyleLabel(row.place, 25, FestivalUi.Ivory, FontStyle.Bold, festivalDisplayFont);
+                FestivalUi.StyleLabel(row.racerName, 23, FestivalUi.Ivory, FontStyle.Bold);
+                FestivalUi.StyleLabel(row.time, 22, FestivalUi.Ivory, FontStyle.Bold, festivalDisplayFont);
             }
-            foreach (string grade in new[] { "Pill_Perfect", "Pill_Good", "Pill_Miss" })
-                StyleSurface(card.Find("TipsCard/" + grade), FestivalUi.DarkWood);
-            SetLabelColor(card, "TipsCard/Pill_Perfect/PillText", FestivalUi.Success);
-            SetLabelColor(card, "TipsCard/Pill_Good/PillText", FestivalUi.Gold);
-            SetLabelColor(card, "TipsCard/Pill_Miss/PillText", FestivalUi.Warning);
-            SetLabelColor(card, "ObjectiveCard/ObjectiveText", FestivalUi.Ivory);
-            SetLabelColor(card, "ObjectiveCard/ObjectiveLabel", FestivalUi.Gold);
-            SetLabelColor(card, "TipsCard/TipsLabel", FestivalUi.Gold);
-            SetLabelColor(card, "TipsCard/TipsText", FestivalUi.MutedIvory);
         }
 
-        void StyleCardBacking(RectTransform parent)
+        static void Backdrop(GameObject overlay, float opacity, FestivalMark.Shape shape, float strength, float width)
         {
-            var backing = parent.Find("GlassBacking") as RectTransform;
-            if (backing == null)
-            {
-                backing = CreateBox("GlassBacking", parent, Vector2.zero, Vector2.one,
-                    new Vector2(.5f, .5f), Vector2.zero, Vector2.zero, FestivalUi.DarkWood, FestivalUi.GoldEdge);
-                backing.SetAsFirstSibling();
-            }
-            backing.anchorMin = Vector2.zero;
-            backing.anchorMax = Vector2.one;
-            backing.offsetMin = backing.offsetMax = Vector2.zero;
-            StyleSurface(backing, FestivalUi.DarkWood);
+            var fill = overlay.GetComponent<Image>();
+            fill.sprite = null;
+            var shade = FestivalUi.DarkWood;
+            shade.a = opacity;
+            fill.color = shade;
+
+            shade.a = strength;
+            var fade = FestivalUi.Mark(fill.rectTransform, "Contrast gradient", shape, shade);
+            fade.rectTransform.anchorMin = new Vector2(shape == FestivalMark.Shape.FadeRight ? 1f - width : 0f, 0f);
+            fade.rectTransform.anchorMax = new Vector2(shape == FestivalMark.Shape.FadeRight ? 1f : width, 1f);
+            fade.rectTransform.offsetMin = fade.rectTransform.offsetMax = Vector2.zero;
+            fade.transform.SetAsFirstSibling();
         }
 
-        static void ApplyScrim(GameObject root, float opacity)
+        static void HideLegacyBacking(RectTransform parent)
         {
-            Image image = root.GetComponent<Image>();
-            image.sprite = null;
-            image.color = new Color(0.06f, 0.043f, 0.035f, opacity);
+            var backing = parent.Find("GlassBacking");
+            if (backing != null) backing.gameObject.SetActive(false);
         }
 
-        static void StyleSurface(Transform surface, Color fill)
+        static void ClearSurface(Transform surface)
         {
             DisableGlass(surface);
-            FestivalUi.StylePanel(surface.GetComponent<Image>(), FindImage(surface, "Border"), fill, FestivalUi.GoldEdge);
+            if (surface.TryGetComponent(out Image fill))
+            {
+                fill.color = Color.clear;
+                fill.raycastTarget = false;
+            }
+            var border = surface.Find("Border");
+            if (border != null) border.gameObject.SetActive(false);
         }
 
         static void DisableGlass(Transform surface)
@@ -171,29 +205,37 @@ namespace OmTouk.Gameplay
             if (surface.TryGetComponent(out HudGlassGradient glass)) glass.enabled = false;
         }
 
-        static Text PlaceTitle(RectTransform card, string name, float top, float height, int size)
+        static Text AddLabel(RectTransform parent, string name, string text, int size, Color color,
+            float left, float top, float width, float height, Font font = null)
         {
-            Text label = card.Find(name).GetComponent<Text>();
-            PlaceAtTop(label.rectTransform, top, height, card.sizeDelta.x - 72f);
-            FestivalUi.StyleLabel(label, size, FestivalUi.Ivory, FontStyle.Bold);
+            var label = parent.Find(name)?.GetComponent<Text>();
+            if (label == null)
+                label = CreateText(name, parent, text, size, FontStyle.Bold, color, TextAnchor.MiddleLeft,
+                    Vector2.up, Vector2.up, Vector2.zero, Vector2.zero);
+            Place(label.rectTransform, left, top, width, height);
+            FestivalUi.StyleLabel(label, size, color, FontStyle.Bold, font);
             return label;
         }
 
-        static void PlaceRule(RectTransform card, string name, float top, float width)
+        static void Restyle(RectTransform parent, string name, string text, int size, Color color,
+            float left, float top, float width, float height, Font font = null)
         {
-            Image rule = FindImage(card, name);
-            PlaceAtTop(rule.rectTransform, top, 2f, width);
-            FestivalUi.AddHeadingRule(rule);
+            Text label = parent.Find(name).GetComponent<Text>();
+            if (text != null) label.text = text;
+            label.alignment = TextAnchor.MiddleLeft;
+            Place(label.rectTransform, left, top, width, height);
+            FestivalUi.StyleLabel(label, size, color, FontStyle.Bold, font);
         }
 
-        static void PlaceButton(Button button, float top, float height, float width, float x = 0f) =>
-            PlaceAtTop((RectTransform)button.transform, top, height, width, x);
-
-        static void PlaceAtTop(RectTransform rect, float top, float height, float width, float x = 0f)
+        static void PlaceRule(RectTransform parent, string name, float left, float top, float width)
         {
-            var topCenter = new Vector2(.5f, 1f);
-            SetFrame(rect, topCenter, topCenter, new Vector2(x, -top), new Vector2(width, height));
+            Image rule = FindImage(parent, name);
+            Place(rule.rectTransform, left, top, width, 2f);
+            rule.color = FestivalUi.GoldEdge;
         }
+
+        static void Place(RectTransform rect, float left, float top, float width, float height) =>
+            SetFrame(rect, Vector2.up, Vector2.up, new Vector2(left, -top), new Vector2(width, height));
 
         static void SetFrame(RectTransform rect, Vector2 anchor, Vector2 pivot, Vector2 position, Vector2 size)
         {
@@ -203,14 +245,6 @@ namespace OmTouk.Gameplay
             rect.sizeDelta = size;
         }
 
-        bool IsPrimaryButton(Button button) =>
-            button == playButton || button == howToPlayPlayButton || button == resumeButton || button == restartButton;
-
-        Color GetButtonBorder(Button button) => IsPrimaryButton(button) ? FestivalUi.Gold : FestivalUi.GoldEdge;
-
         static Image FindImage(Transform parent, string path) => parent.Find(path)?.GetComponent<Image>();
-
-        static void SetLabelColor(Transform parent, string path, Color color) =>
-            parent.Find(path).GetComponent<Text>().color = color;
     }
 }
