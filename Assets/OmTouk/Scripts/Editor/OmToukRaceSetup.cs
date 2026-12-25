@@ -62,10 +62,8 @@ namespace OmTouk.GameplayEditor
                 || raceUi.mainMenuPanelRoot.transform.Find("MainMenuCard") != null
                 || raceUi.mainMenuPanelRoot.transform.Find("MainMenuContent") == null
                 || raceUi.mainMenuPanelRoot.transform.Find("MainMenuContent/MainMenuDivider") == null
-                || raceUi.mainMenuPanelRoot.transform.Find("MainMenuContent/MainMenuDivider").GetComponent<RectTransform>().anchorMin.y < 0.60f
                 || raceUi.howToPlayPanelRoot == null
                 || raceUi.playButton == null
-                || Mathf.Abs(raceUi.playButton.GetComponent<RectTransform>().anchorMin.y - 0.510f) > 0.005f
                 || raceUi.howToPlayButton == null
                 || raceUi.quitButton == null
                 || raceUi.howToPlayBackButton == null

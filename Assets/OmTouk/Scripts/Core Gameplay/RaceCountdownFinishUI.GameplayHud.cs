@@ -1,3 +1,4 @@
+using OmTouk.UI;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.UI;
@@ -6,16 +7,16 @@ namespace OmTouk.Gameplay
 {
     public partial class RaceCountdownFinishUI
     {
-        static readonly Color HudSurface = new Color32(186, 215, 236, 32);
-        static readonly Color HudStroke = new Color32(201, 227, 248, 76);
-        static readonly Color HudGold = new Color32(244, 207, 129, 255);
-        static readonly Color HudText = new Color32(246, 248, 244, 255);
-        static readonly Color HudMuted = new Color32(197, 215, 228, 255);
-        static readonly Color HudMint = new Color32(111, 231, 184, 255);
-        static readonly Color HudMiss = new Color32(255, 154, 150, 255);
-        static readonly Color HudTrack = new Color32(9, 19, 31, 208);
-        static readonly Color HudPlayerRow = new Color32(158, 211, 242, 70);
-        static readonly Color HudButtonDown = new Color32(133, 201, 244, 116);
+        static readonly Color HudSurface = FestivalUi.RiverInset;
+        static readonly Color HudStroke = FestivalUi.GoldEdge;
+        static readonly Color HudGold = FestivalUi.Gold;
+        static readonly Color HudText = FestivalUi.Ivory;
+        static readonly Color HudMuted = FestivalUi.MutedIvory;
+        static readonly Color HudMint = FestivalUi.Success;
+        static readonly Color HudMiss = FestivalUi.Warning;
+        static readonly Color HudTrack = FestivalUi.Track;
+        static readonly Color HudPlayerRow = FestivalUi.PlayerRow;
+        static readonly Color HudButtonDown = FestivalUi.RiverPressed;
         static readonly string[] CountdownDigits = { "", "1", "2", "3" };
 
         [System.Serializable]
@@ -118,8 +119,7 @@ namespace OmTouk.Gameplay
             Vector2 offset, Vector2 size)
         {
             var box = CreateBox(label, parent, anchor, anchor, pivot, offset, size, Color.white, HudStroke);
-            box.GetComponent<Image>().raycastTarget = false;
-            box.gameObject.AddComponent<HudGlassGradient>();
+            FestivalUi.StylePanel(box.GetComponent<Image>(), FindImage(box, "Border"), FestivalUi.River, FestivalUi.GoldEdge);
             return box;
         }
 
@@ -291,9 +291,9 @@ namespace OmTouk.Gameplay
                 new Vector2(0f, 2f), new Vector2(7f, 7f));
             diamond.localRotation = Quaternion.Euler(0f, 0f, 45f);
 
-            HudLabel("GoodLegend", box, "•  GOOD", 12, HudGold, 18f, 61f, 106f, 20f);
-            HudLabel("PerfectLegend", box, "│  PERFECT  │", 12, HudMint, 124f, 61f, 184f, 20f, TextAnchor.MiddleCenter);
-            HudLabel("TimingGuide", box, "PADDLE AT CENTER", 12, HudMuted, 299f, 61f, 115f, 20f, TextAnchor.MiddleRight);
+            HudLabel("GoodLegend", box, "GOOD", 14, HudGold, 18f, 61f, 106f, 20f);
+            HudLabel("PerfectLegend", box, "PERFECT", 14, HudMint, 124f, 61f, 184f, 20f, TextAnchor.MiddleCenter);
+            HudLabel("TimingGuide", box, "PADDLE AT CENTER", 13, HudMuted, 286f, 61f, 128f, 20f, TextAnchor.MiddleRight);
         }
 
         public void UpdateBoatTelemetry()
