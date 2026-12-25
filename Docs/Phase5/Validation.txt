@@ -1,0 +1,89 @@
+Om Touk Phase 5 — Unity 6000.3.8f1 / URP 17.3.0
+Full Play Mode checks with obstacle-aware virtual steering and batch keyboard input.
+The Editor Search indexing exception was tracked separately from game runtime checks.
+
+[PASS] Script compilation: no compile errors
+[PASS] Scene & singletons present: scene=True, env=True, boat=True, cam=True, rm=True, fl=True, ui=True, es=True
+[PASS] No duplicate cameras, AudioListeners, EventSystems, or RaceManagers: cameras=1, listeners=1, eventSystems=1, raceManagers=1
+[PASS] Expanded course spline (27 knots, ~6,631 m): knots=27, length=6631.02 m
+[PASS] E3 scenery zones preserved & collider-free: zones=5, colliders=0
+[PASS] E2/E2.5 obstacles preserved (187 colliders): obstacleColliders=187
+[PASS] Boat scale 3x & spawn (-3,0,10): pos=(-3.00, 0.00, 10.00), scale=(3.00, 3.00, 3.00)
+[PASS] FinishLine at the extended finish: finishPos=(68.80, 0.00, 6078.80)
+[PASS] EventSystem input is configured: actions assigned
+[PASS] Saved race and HUD references are complete: manager, boat, camera, spline, finish trigger, HUD, main menu, tutorial and buttons
+[PASS] Unified HUD is the only gameplay canvas: canvases=1, debugHud=False
+
+[PASS] Main menu shown on boot with HUD hidden and boat locked: state=PreRace, mainMenu=True, hud=False, control=False
+[PASS] Main menu keyboard/gamepad navigation and Quit binding ready: selected='PlayButton', quitListeners=1
+[PASS] Reset hotkey ignored on Main Menu: state=PreRace, mainMenu=True
+[PASS] How to Play opens with instructions and closes via Back and ESC: open=True, back=True, esc=True
+[PASS] Four racers start at CP-0 with unique identities: racers=4
+[PASS] Countdown starts locked: state=Countdown, control=False, countdown='3'
+[PASS] Boat cannot race before countdown completes: drift=0.0000 m, state=Countdown
+[PASS] Race enters Racing and unlocks boat: state=Racing, control=True, banner='GO!'
+[PASS] Old Z=890 finish does not prematurely finish race: z=890.4, progress=14.2 %, state=Racing
+[PASS] Pause freezes physics & timer, Pause->HowToPlay returns cleanly, Resume works: pausedOk=True, physFrozen=True, pDrift=0.00000, aiDrift=0.00000, tutOpen=True, tutBack=True, resumedOk=True, time=17.11s
+[PASS] Player physically reaches four downstream gates in order: crossings=1,2,3,4
+[PASS] Full course completed to FinishLine: state=Finished, finishTriggered=True, finishEvents=1, simTime=107.67s, boatPos=(69.67, 0.00, 6072.39)
+[PASS] Active HUD reflects live timer, spline progress and boat speed: HUD matched the manager and controller at 15% progress=True
+[PASS] HUD Finish Panel shows completion time and progress 100%: finishTime='01:47.66', progress='100%'
+[PASS] High-speed gameplay & rhythmic paddling active: peak=72.66 m/s, mean=61.55 m/s, paddles=41 (P=40, G=1)
+[PASS] Follow camera stayed locked near boat: maxCamDist=28.08 m
+[PASS] Restart after finish resets boat, timer, progress, finish trigger, and UI: state=Countdown, attempt=2, distFromSpawn=0.000m
+[PASS] Obstacle contact and recovery (River Rock 16): contact=River Rock 16, separation=8.38 m, speed=23.46 m/s
+[PASS] Obstacle contact and recovery (Floating Log 06): contact=Floating Log 06, separation=8.57 m, speed=36.02 m/s
+[PASS] Obstacle contact and recovery (Mangrove 01): contact=Mangrove Root 03, separation=8.12 m, speed=22.38 m/s
+[PASS] Riverbank collision keeps boat inside course & on waterline: pos=(24.05, 0.00, 52.82), speed=17.80 m/s
+[PASS] Restart during active race resets cleanly: state=Countdown, attempt=3, dist=0.000m
+[PASS] Main Menu from Pause restores timeScale, resets race, and shows menu: state=PreRace, timeScale=1, mainMenu=True, hud=False
+[PASS] Zero runtime exceptions/errors during Play Mode: 0 errors
+
+RESULT: ALL CHECKS PASSED
+
+Additional Play Mode observations
+[Phase 5 coins] available=36, ignoredAi=True, collected=True, visualHidden=True, duplicateRejected=True, hudUpdated=True
+[Phase 5 standings] racer=0 gate=4 finished=True
+[Phase 5 standings] racer=2 gate=4 finished=False
+[Phase 5 standings] racer=3 gate=3 finished=False
+[Phase 5 standings] racer=1 gate=3 finished=False
+[Phase 5 render] Khmer Village: baseline=2.69 ms, palms=3.08 ms
+[Phase 5 render] Agricultural Plains: baseline=2.73 ms, palms=3.17 ms
+
+Desktop layout bounds (six states at four resolutions)
+[Phase 5 layout] 01-main-menu 1920x1080: 0 off-screen graphics
+[Phase 5 layout] 01-main-menu 1280x800: 0 off-screen graphics
+[Phase 5 layout] 01-main-menu 1440x1080: 0 off-screen graphics
+[Phase 5 layout] 01-main-menu 2560x1080: 0 off-screen graphics
+[Phase 5 layout] 02-tutorial 1920x1080: 0 off-screen graphics
+[Phase 5 layout] 02-tutorial 1280x800: 0 off-screen graphics
+[Phase 5 layout] 02-tutorial 1440x1080: 0 off-screen graphics
+[Phase 5 layout] 02-tutorial 2560x1080: 0 off-screen graphics
+[Phase 5 layout] 06-countdown 1920x1080: 0 off-screen graphics
+[Phase 5 layout] 06-countdown 1280x800: 0 off-screen graphics
+[Phase 5 layout] 06-countdown 1440x1080: 0 off-screen graphics
+[Phase 5 layout] 06-countdown 2560x1080: 0 off-screen graphics
+[Phase 5 layout] 03-racing 1920x1080: 0 off-screen graphics
+[Phase 5 layout] 03-racing 1280x800: 0 off-screen graphics
+[Phase 5 layout] 03-racing 1440x1080: 0 off-screen graphics
+[Phase 5 layout] 03-racing 2560x1080: 0 off-screen graphics
+[Phase 5 layout] 04-pause 1920x1080: 0 off-screen graphics
+[Phase 5 layout] 04-pause 1280x800: 0 off-screen graphics
+[Phase 5 layout] 04-pause 1440x1080: 0 off-screen graphics
+[Phase 5 layout] 04-pause 2560x1080: 0 off-screen graphics
+[Phase 5 layout] 05-results 1920x1080: 0 off-screen graphics
+[Phase 5 layout] 05-results 1280x800: 0 off-screen graphics
+[Phase 5 layout] 05-results 1440x1080: 0 off-screen graphics
+[Phase 5 layout] 05-results 2560x1080: 0 off-screen graphics
+
+Placement report
+[Phase 5 palms] Khmer Village: 12
+[Phase 5 palms] Forest Riverside: 4
+[Phase 5 palms] Agricultural Plains: 18
+[Phase 5 palms] Tropical Plantation: 12
+[Phase 5 palms] Festival Settlement: 9
+[Phase 5 palms] 55 instances, 51,700 triangles, nearest crown-bounds sample 50.4 m from centreline.
+
+Scene serialization check
+9,169 original scene records retained. One existing record gains a link to 122 new palm records.
+All four imported source binaries match their Git LFS pointers.
