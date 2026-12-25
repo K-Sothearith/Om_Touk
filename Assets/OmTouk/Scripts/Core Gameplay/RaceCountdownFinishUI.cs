@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using OmTouk.UI;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
@@ -11,13 +12,11 @@ namespace OmTouk.Gameplay
 {
     public partial class RaceCountdownFinishUI : MonoBehaviour
     {
-        static readonly Color GoldColor = new Color(0.94f, 0.75f, 0.27f, 1f);
-        static readonly Color GoGreenColor = new Color(0.29f, 0.85f, 0.54f, 1f);
-        static readonly Color MissRedColor = new Color(0.92f, 0.36f, 0.32f, 1f);
-        static readonly Color PrimaryGlassEdge = new Color32(165, 218, 245, 154);
-        static readonly Color ButtonBorderFocused = new Color32(208, 241, 255, 246);
-        static readonly Color TextWhite = new Color(0.97f, 0.97f, 0.95f, 1f);
-        static readonly Color TextGray = new Color(0.74f, 0.80f, 0.85f, 1f);
+        static readonly Color GoldColor = FestivalUi.Gold;
+        static readonly Color GoGreenColor = FestivalUi.Success;
+        static readonly Color MissRedColor = FestivalUi.Warning;
+        static readonly Color TextWhite = FestivalUi.Ivory;
+        static readonly Color TextGray = FestivalUi.MutedIvory;
 
         [Header("Links & Sprites")]
         public RaceManager raceManager;
@@ -555,7 +554,7 @@ namespace OmTouk.Gameplay
             string bestText = bestSeconds > 0f ? RaceManager.FormatRaceTime(bestSeconds) : actualText;
 
             if (finishBannerText != null) finishBannerText.text = "RACE COMPLETE";
-            finishTitleText.text = "FINISH!";
+            finishTitleText.text = "RACE COMPLETE";
             finishTimeLabelText.text = "COMPLETION TIME";
             finishTimeValueText.text = actualText;
             finishBestValueText.text = bestText;
@@ -580,11 +579,6 @@ namespace OmTouk.Gameplay
         {
             if (finishResultRows == null || finishResultRows.Length == 0)
             {
-                foreach (Button button in new[] { restartButton, finishMainMenuButton })
-                {
-                    var rect = (RectTransform)button.transform;
-                    rect.anchorMin = rect.anchorMax = new Vector2(0.5f, 0.140f);
-                }
                 CreateFinishResults(finishCardRect);
             }
 
@@ -714,7 +708,16 @@ namespace OmTouk.Gameplay
                 && pauseMainMenuButton != null
                 && inputHintsRow != null)
             {
-                if (!HasGameplayHud) RebuildGameplayHud();
+                if (!_festivalThemeApplied)
+                {
+                    bool themedHud = timerPanelRoot.TryGetComponent(out Image surface) && surface.color == FestivalUi.River;
+                    if (!HasGameplayHud || !themedHud) RebuildGameplayHud();
+                    ApplyFestivalTheme(GetComponentInChildren<Canvas>(true));
+                }
+                else if (!HasGameplayHud)
+                {
+                    RebuildGameplayHud();
+                }
                 if (_managedButtons.Count == 0)
                 {
                     CollectManagedButtons();
@@ -762,7 +765,8 @@ namespace OmTouk.Gameplay
                 CreateHowToPlayPanel(rootRect);
                 CreatePausePanel(rootRect);
                 CreateFinishPanel(rootRect);
-                ApplyOverlayGlassTheme();
+                _festivalThemeApplied = false;
+                ApplyFestivalTheme(canvas);
                 CollectManagedButtons();
                 ConfigureAllNavigation();
                 HookButtons();
@@ -972,7 +976,7 @@ namespace OmTouk.Gameplay
                 if (borderTransform == null) continue;
                 Image borderImg = borderTransform.GetComponent<Image>();
                 if (borderImg == null) continue;
-                borderImg.color = btn.gameObject == selected ? ButtonBorderFocused : GetButtonBorder(btn);
+                borderImg.color = btn.gameObject == selected ? FestivalUi.Focus : GetButtonBorder(btn);
             }
         }
 
@@ -1374,8 +1378,6 @@ namespace OmTouk.Gameplay
             RectTransform panel = CreateBox("RaceResults", content,
                 new Vector2(0.5f, 0.19f), new Vector2(0.5f, 0.39f), new Vector2(0.5f, 0.5f),
                 Vector2.zero, new Vector2(600f, 0f), Color.white, HudStroke);
-            ApplyGlassSurface(panel);
-
             CreateText("ResultsHeading", panel, "RACE RESULTS", 16, FontStyle.Bold, HudMuted,
                 TextAnchor.MiddleLeft, new Vector2(0f, 0.77f), new Vector2(0.6f, 1f),
                 new Vector2(22f, 0f), Vector2.zero);
@@ -1403,6 +1405,8 @@ namespace OmTouk.Gameplay
                         TextAnchor.MiddleRight, new Vector2(0.63f, 0f), Vector2.one, Vector2.zero, Vector2.zero)
                 };
             }
+
+            PlaceFinishResults(panel);
         }
 
         Button CreateStyledButton(string name, RectTransform parent, string label, Vector2 anchorPos, Vector2 size)
