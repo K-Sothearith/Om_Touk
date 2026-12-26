@@ -259,7 +259,6 @@ namespace OmTouk.GameplayEditor
             raceUi.restartButton = null;
             raceUi.resumeButton = null;
             raceUi.pauseRestartButton = null;
-            raceUi.inputHintsRow = null;
             raceUi.BuildUiIfNeeded();
 
             raceManager.raceUi = raceUi;
@@ -269,7 +268,6 @@ namespace OmTouk.GameplayEditor
             raceUi.HidePausePanel();
             raceUi.UpdateCountdownDisplay(RaceState.Countdown, 3, false);
             raceUi.UpdateTimerDisplay(RaceState.Countdown, 0f, 0f);
-            raceUi.UpdateInputHints(RaceState.Countdown);
             raceUi.UpdateBoatTelemetry();
             raceUi.UpdateCoinDisplay(0, coinManager != null ? coinManager.TotalCoins : 0);
         }

@@ -1,6 +1,5 @@
 using OmTouk.UI;
 using UnityEngine;
-using UnityEngine.InputSystem;
 using UnityEngine.UI;
 
 namespace OmTouk.Gameplay
@@ -14,7 +13,6 @@ namespace OmTouk.Gameplay
         static readonly Color HudMint = FestivalUi.Success;
         static readonly Color HudMiss = FestivalUi.Warning;
         static readonly Color HudTrack = FestivalUi.Track;
-        static readonly Color HudButtonDown = FestivalUi.DarkWood;
         static readonly string[] CountdownDigits = { "", "1", "2", "3" };
 
         [System.Serializable]
@@ -25,14 +23,6 @@ namespace OmTouk.Gameplay
             public Image surface;
         }
 
-        [System.Serializable]
-        struct InputChip
-        {
-            public Text caption;
-            public Text binding;
-            public Image surface;
-        }
-
         [SerializeField] GameObject gameplayHudRoot;
         [SerializeField] GameObject speedPanelRoot;
         [SerializeField] Text playerPlaceText;
@@ -40,7 +30,6 @@ namespace OmTouk.Gameplay
         [SerializeField] RectTransform goodZone;
         [SerializeField] RectTransform perfectZone;
         [SerializeField] Text coinTotalText;
-        [SerializeField] InputChip[] inputChips;
         [SerializeField] GameObject recoveryNotice;
 
         struct StandingDisplay
@@ -59,12 +48,12 @@ namespace OmTouk.Gameplay
         int _shownSpeed = -1, _shownMaxSpeed = -1;
         PaddleGrade _shownGrade = (PaddleGrade)(-1);
         int _shownCombo = -1;
-        bool _shownControl, _usingGamepad, _padWasSteering;
+        bool _shownControl;
         float _recoveryUntil;
         Player_controller _zonesBoat;
 
         public bool HasGameplayHud => gameplayHudRoot != null && speedPanelRoot != null &&
-            standingCells != null && standingCells.Length == 4 && inputChips != null && inputChips.Length == 4;
+            standingCells != null && standingCells.Length == 4;
 
         public void RebuildGameplayHud()
         {
@@ -73,7 +62,7 @@ namespace OmTouk.Gameplay
             var parent = (RectTransform)canvas.transform;
 
             foreach (GameObject root in new[] { gameplayHudRoot, telemetryPanelRoot, coinPanelRoot,
-                standingsPanelRoot, timerPanelRoot, progressPanelRoot, countdownRoot, inputHintsRoot })
+                standingsPanelRoot, timerPanelRoot, progressPanelRoot, countdownRoot })
             {
                 if (root == null || root.transform.parent != parent) continue;
                 root.SetActive(false);
@@ -99,7 +88,6 @@ namespace OmTouk.Gameplay
             CreateCoinsHud(root);
             CreateSpeedHud(root);
             CreateRhythmHud(root);
-            CreateInputHud(root);
             CreateCountdownHud(root);
             CreateRecoveryHud(root);
             _zonesBoat = null;
@@ -108,9 +96,7 @@ namespace OmTouk.Gameplay
             _lastCoinCount = -1;
             _shownBestTime = -1;
             _shownGrade = (PaddleGrade)(-1);
-            _lastHintState = (RaceState)(-1);
             System.Array.Clear(_standingDisplay, 0, _standingDisplay.Length);
-            ApplyInputHints(RaceState.Countdown);
         }
 
         static RectTransform HudPanel(string label, RectTransform parent, Vector2 anchor, Vector2 pivot,
@@ -409,143 +395,6 @@ namespace OmTouk.Gameplay
         internal void HideRecoveryNotification()
         {
             if (recoveryNotice != null) recoveryNotice.SetActive(false);
-        }
-
-        void CreateInputHud(RectTransform parent)
-        {
-            var anchor = new Vector2(1f, 0f);
-            var box = HudPanel("Input Indicators", parent, anchor, anchor, new Vector2(-32f, 28f), new Vector2(286f, 117f), Color.white, FestivalMark.Shape.LacquerPlaque);
-            inputHintsRoot = box.gameObject;
-            inputHintsRow = box;
-            inputChips = new InputChip[4];
-            for (int i = 0; i < inputChips.Length; i++)
-            {
-                var chip = HudBlock($"Input{i + 1}", box, Color.clear, Vector2.up, Vector2.up,
-                    new Vector2(12f + i % 2 * 134f, -12f - i / 2 * 49f), new Vector2(128f, 43f));
-                inputChips[i] = new InputChip
-                {
-                    caption = HudLabel("Action", chip, "", 12, HudMuted, 10f, 3f, 108f, 16f),
-                    binding = HudLabel("Binding", chip, "", 16, HudText, 10f, 18f, 108f, 22f),
-                    surface = chip.GetComponent<Image>()
-                };
-                Text binding = inputChips[i].binding;
-                binding.resizeTextForBestFit = true;
-                binding.resizeTextMinSize = 11;
-                binding.resizeTextMaxSize = 16;
-                binding.horizontalOverflow = HorizontalWrapMode.Wrap;
-            }
-        }
-
-        void ApplyInputHints(RaceState state)
-        {
-            if (inputChips == null || (_lastHintState == state && inputHintsRow != null)) return;
-            _lastHintState = state;
-
-            bool paused = state == RaceState.Paused;
-            bool finished = state == RaceState.Finished;
-            SetInputChip(0, "STEER", SteeringLabel(), !paused && !finished);
-            SetInputChip(1, "PADDLE", BindingLabel(playerBoat?.HudPaddleAction, _usingGamepad ? PadName(Gamepad.current?.buttonSouth, "South") : "Space"),
-                !paused && !finished);
-            SetInputChip(2, paused ? "RESUME" : "PAUSE",
-                BindingLabel(playerBoat?.HudPauseAction, _usingGamepad ? PadName(Gamepad.current?.startButton, "Start") : "Esc"), !finished);
-            bool gamepadReset = _usingGamepad && !paused && playerBoat != null && playerBoat.HudResetEnabled;
-            string reset = !_usingGamepad ? (finished ? "R / Enter" : "R") : finished ?
-                PadName(Gamepad.current?.buttonSouth, "South") : gamepadReset ?
-                BindingLabel(playerBoat?.HudResetAction, PadName(Gamepad.current?.selectButton, "Select")) : "R (keyboard)";
-            SetInputChip(3, "RESTART", reset, true);
-            ((RectTransform)inputHintsRoot.transform).SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical, paused ? 67f : 117f);
-            for (int i = 2; i < inputChips.Length; i++)
-                inputChips[i].surface.rectTransform.anchoredPosition = new Vector2(12f + i % 2 * 134f, paused ? -12f : -61f);
-
-            _activeHintSummary = string.Empty;
-            foreach (var chip in inputChips)
-            {
-                if (!chip.surface.gameObject.activeSelf) continue;
-                if (_activeHintSummary.Length > 0) _activeHintSummary += "  |  ";
-                _activeHintSummary += $"[{chip.binding.text}] {chip.caption.text}";
-            }
-        }
-
-        void SetInputChip(int index, string caption, string binding, bool visible)
-        {
-            var chip = inputChips[index];
-            chip.caption.text = caption;
-            chip.binding.text = binding;
-            chip.surface.color = Color.clear;
-            chip.surface.gameObject.SetActive(visible);
-        }
-
-        string SteeringLabel() => BindingLabel(playerBoat?.HudSteerAction, _usingGamepad ? "Left Stick" : "A/D  ·  ←/→");
-
-        static string PadName(InputControl control, string fallback) =>
-            control == null || string.IsNullOrEmpty(control.shortDisplayName) ? control?.displayName ?? fallback : control.shortDisplayName;
-
-        string BindingLabel(InputAction action, string fallback)
-        {
-            if (action == null) return fallback;
-            foreach (InputControl control in action.controls)
-            {
-                if (_usingGamepad ? control.device is not Gamepad : control.device is not Keyboard) continue;
-                int index = action.GetBindingIndexForControl(control);
-                if (index < 0) continue;
-                while (index > 0 && action.bindings[index].isPartOfComposite) index--;
-                return action.GetBindingDisplayString(index);
-            }
-            return "—";
-        }
-
-        void UpdateInputDisplay(RaceState state)
-        {
-            if (inputChips == null || playerBoat == null) return;
-            Keyboard kb = Keyboard.current;
-            Gamepad pad = Gamepad.current;
-            bool keySteer = kb != null && (kb.aKey.isPressed || kb.dKey.isPressed || kb.leftArrowKey.isPressed || kb.rightArrowKey.isPressed);
-            bool keyPaddle = kb != null && kb.spaceKey.isPressed;
-            bool keyPause = kb != null && kb.escapeKey.isPressed;
-            bool keyReset = kb != null && (kb.rKey.isPressed || (state == RaceState.Finished && (kb.enterKey.isPressed || kb.numpadEnterKey.isPressed)));
-            bool padSteer = pad != null && Mathf.Abs(pad.leftStick.x.ReadValue()) > .15f;
-            bool padPaddle = pad != null && pad.buttonSouth.isPressed;
-            bool padPause = pad != null && pad.startButton.isPressed;
-            bool padReset = pad != null && pad.selectButton.isPressed;
-            bool usePad = _usingGamepad;
-            bool keyEdge = kb != null && (kb.aKey.wasPressedThisFrame || kb.dKey.wasPressedThisFrame ||
-                kb.leftArrowKey.wasPressedThisFrame || kb.rightArrowKey.wasPressedThisFrame ||
-                kb.spaceKey.wasPressedThisFrame || kb.escapeKey.wasPressedThisFrame || kb.rKey.wasPressedThisFrame ||
-                kb.enterKey.wasPressedThisFrame || kb.numpadEnterKey.wasPressedThisFrame);
-            bool padEdge = pad != null && (pad.buttonSouth.wasPressedThisFrame || pad.startButton.wasPressedThisFrame ||
-                pad.selectButton.wasPressedThisFrame || (padSteer && !_padWasSteering));
-            _padWasSteering = padSteer;
-            if (keyEdge) usePad = false;
-            else if (padEdge) usePad = true;
-
-            InputAction active = playerBoat.HudPaddleAction;
-            if (active?.WasPerformedThisFrame() != true) active = playerBoat.HudSteerAction;
-            if (active?.WasPerformedThisFrame() != true) active = playerBoat.HudPauseAction;
-            if (active?.WasPerformedThisFrame() != true) active = playerBoat.HudResetAction;
-            if (active?.WasPerformedThisFrame() == true && active.activeControl?.device is Keyboard or Gamepad)
-                usePad = active.activeControl.device is Gamepad;
-
-            if (_usingGamepad != usePad)
-            {
-                _usingGamepad = usePad;
-                _lastHintState = (RaceState)(-1);
-            }
-            ApplyInputHints(state);
-
-            SetInputPressed(0, playerBoat.HudSteerAction != null ? Mathf.Abs(playerBoat.HudSteerAction.ReadValue<float>()) > .15f : usePad ? padSteer : keySteer);
-            SetInputPressed(1, playerBoat.HudPaddleAction?.IsPressed() ?? (usePad ? padPaddle : keyPaddle));
-            SetInputPressed(2, playerBoat.HudPauseAction?.IsPressed() ?? (usePad ? padPause : keyPause));
-            bool restartPressed = usePad && state != RaceState.Paused && playerBoat.HudResetEnabled
-                ? (state == RaceState.Finished ? padPaddle : playerBoat.HudResetAction?.IsPressed() ?? padReset)
-                : keyReset;
-            SetInputPressed(3, restartPressed);
-        }
-
-        void SetInputPressed(int index, bool pressed)
-        {
-            var chip = inputChips[index];
-            chip.surface.color = pressed ? HudButtonDown : Color.clear;
-            chip.binding.color = pressed ? HudGold : HudText;
         }
     }
 }
