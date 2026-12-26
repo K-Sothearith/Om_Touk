@@ -49,6 +49,9 @@ namespace OmTouk.Gameplay
         float _finishedRealtime = -10f;
         bool _isResettingBoat;
         int _lastResetFrame = -1;
+        CompetitiveProgressService _progressService;
+        string _currentRunId = string.Empty;
+        bool _resultCommittedForCurrentRace;
 
         bool _hasSplineMetrics;
         float _splineLength;
@@ -57,6 +60,7 @@ namespace OmTouk.Gameplay
         float _courseDistanceMeters = 4085f;
 
         public RaceState CurrentState { get; private set; } = RaceState.PreRace;
+        public RaceMode CurrentMode { get; private set; } = RaceMode.Competitive;
         public float CountdownRemaining => _countdownTimer;
         public int CurrentCountdownStep => CurrentState == RaceState.Countdown
             ? Mathf.Clamp(Mathf.CeilToInt(_countdownTimer), 1, Mathf.CeilToInt(countdownDuration))
@@ -66,6 +70,7 @@ namespace OmTouk.Gameplay
         public float CompletionTime { get; private set; }
         public float BestTime { get; private set; }
         public int AttemptNumber { get; private set; } = 1;
+        public CompetitiveProgressSnapshot SavedProgress => EnsureProgressService().Snapshot;
 
         public float CourseLengthMeters => _courseDistanceMeters;
         public float DistanceCoveredMeters { get; private set; }
@@ -84,6 +89,7 @@ namespace OmTouk.Gameplay
         {
             FindMissingLinks();
             CacheCourseSplineMetrics();
+            SyncBestTimeFromStorage();
 
             if (playerBoat != null)
             {
@@ -92,6 +98,30 @@ namespace OmTouk.Gameplay
                 playerBoat.OnPausePressed -= OnPauseInput;
                 playerBoat.OnPausePressed += OnPauseInput;
             }
+        }
+
+        public void ConfigureProgressService(CompetitiveProgressService service)
+        {
+            _progressService = service;
+            SyncBestTimeFromStorage();
+            RefreshUi();
+        }
+
+        CompetitiveProgressService EnsureProgressService()
+        {
+            if (_progressService == null)
+            {
+                _progressService = Application.isPlaying
+                    ? CompetitiveProgressService.Shared
+                    : new CompetitiveProgressService(new InMemoryProgressStorage());
+            }
+            return _progressService;
+        }
+
+        void SyncBestTimeFromStorage()
+        {
+            CompetitiveProgressSnapshot snapshot = EnsureProgressService().Snapshot;
+            BestTime = snapshot.HasBestTime ? snapshot.BestTimeSeconds : 0f;
         }
 
         void OnDestroy()
@@ -140,9 +170,19 @@ namespace OmTouk.Gameplay
         // Starts the 3-2-1 countdown, hides overlays, and locks boat controls so the player cannot move early.
         public void StartRace()
         {
+            StartRace(RaceMode.Competitive);
+        }
+
+        public void StartRace(RaceMode mode)
+        {
             Time.timeScale = 1f;
+            CurrentMode = mode;
+            _currentRunId = mode == RaceMode.Competitive ? Guid.NewGuid().ToString("N") : string.Empty;
+            _resultCommittedForCurrentRace = false;
+
             FindMissingLinks();
             CacheCourseSplineMetrics();
+            SyncBestTimeFromStorage();
             ResetBoatAndFinishGate();
             ResetOpponents();
             InitializeRacers();
@@ -246,6 +286,9 @@ namespace OmTouk.Gameplay
         {
             _lastResetFrame = Time.frameCount;
             AttemptNumber = 1;
+            CurrentMode = RaceMode.Competitive;
+            _currentRunId = string.Empty;
+            _resultCommittedForCurrentRace = false;
             SetupReadyState();
         }
 
@@ -280,16 +323,38 @@ namespace OmTouk.Gameplay
             finishLine?.MarkPlayerFinished();
 
             Time.timeScale = 1f;
-            CompletionTime = ElapsedTime;
+            CompletionTime = racer.FinishTime;
             DistanceCoveredMeters = _courseDistanceMeters;
             RaceProgress = 1f;
             _goBannerTimer = 0f;
             _finishedRealtime = Time.unscaledTime;
 
-            bool isNewBest = BestTime <= 0f || CompletionTime < BestTime;
-            if (isNewBest)
+            bool isNewBest = false;
+            bool isFirstRecord = false;
+            bool countsAsCompetitive = CurrentMode == RaceMode.Competitive;
+            bool wasSaved = false;
+
+            if (countsAsCompetitive && !_resultCommittedForCurrentRace)
             {
-                BestTime = CompletionTime;
+                int raceCoins = coinManager != null ? Mathf.Max(0, coinManager.CoinsCollected) : 0;
+                var submission = new RaceCompletionSubmission(
+                    _currentRunId,
+                    CurrentMode,
+                    CompletionTime,
+                    racer.FinishPosition,
+                    _racers.Count,
+                    raceCoins);
+
+                RaceCompletionCommitResult commit = EnsureProgressService().TryCommitRaceResult(submission);
+                _resultCommittedForCurrentRace = true;
+                wasSaved = commit.WasSaved;
+                isNewBest = commit.WasSaved && commit.IsNewBest;
+                isFirstRecord = commit.WasSaved && commit.IsFirstRecord;
+                BestTime = commit.Snapshot.HasBestTime ? commit.Snapshot.BestTimeSeconds : 0f;
+            }
+            else
+            {
+                SyncBestTimeFromStorage();
             }
 
             if (playerBoat != null)
@@ -301,7 +366,7 @@ namespace OmTouk.Gameplay
             OnProgressUpdated?.Invoke(RaceProgress, DistanceCoveredMeters, _courseDistanceMeters);
             RefreshUi();
             raceUi?.HidePausePanel();
-            raceUi?.ShowFinishPanel(CompletionTime, BestTime, isNewBest, AttemptNumber);
+            raceUi?.ShowFinishPanel(CompletionTime, BestTime, isNewBest, AttemptNumber, isFirstRecord, countsAsCompetitive && wasSaved);
             OnRaceFinished?.Invoke(CompletionTime, BestTime, isNewBest);
         }
 
@@ -316,7 +381,7 @@ namespace OmTouk.Gameplay
             _lastResetFrame = Time.frameCount;
             Time.timeScale = 1f;
             AttemptNumber++;
-            StartRace();
+            StartRace(CurrentMode);
             OnRaceReset?.Invoke();
         }
 
@@ -423,8 +488,13 @@ namespace OmTouk.Gameplay
         void SetupReadyState()
         {
             Time.timeScale = 1f;
+            CurrentMode = RaceMode.Competitive;
+            _currentRunId = string.Empty;
+            _resultCommittedForCurrentRace = false;
+
             FindMissingLinks();
             CacheCourseSplineMetrics();
+            SyncBestTimeFromStorage();
             ResetBoatAndFinishGate();
             ResetOpponents();
             InitializeRacers();
@@ -616,6 +686,10 @@ namespace OmTouk.Gameplay
             raceUi.UpdateProgressDisplay(RaceProgress, DistanceCoveredMeters, _courseDistanceMeters);
             raceUi.UpdateStandingsDisplay(CurrentState, GetStandings(), _courseDistanceMeters);
             raceUi.UpdateInputHints(CurrentState);
+            if (CurrentState == RaceState.PreRace)
+            {
+                raceUi.UpdateMainMenuRecords(SavedProgress);
+            }
         }
 
         void FindMissingLinks()

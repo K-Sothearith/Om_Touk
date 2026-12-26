@@ -135,6 +135,11 @@ namespace OmTouk.Gameplay
         public bool IsCoinPanelVisible => coinPanelRoot != null && coinPanelRoot.activeSelf;
         public string FinishCompletionTimeText => finishTimeValueText != null ? finishTimeValueText.text : string.Empty;
         public string FinishBestTimeText => finishBestValueText != null ? finishBestValueText.text : string.Empty;
+        public string FinishRecordBadgeText => finishRecordText != null && finishRecordText.gameObject.activeSelf ? finishRecordText.text : string.Empty;
+        public string MainMenuRecordsSummaryText => FormatRecordsSummary(_menuRecordValues);
+        public string FinishRecordsSummaryText => FormatRecordsSummary(_finishRecordValues);
+        public string MainMenuRecentRunsSummaryText => FormatRecentRunsSummary(_menuRecentRows);
+        public string FinishRecentRunsSummaryText => FormatRecentRunsSummary(_finishRecentCards);
         public string ActiveInputHintsText => _activeHintSummary;
         public bool IsMainMenuVisible => mainMenuPanelRoot != null && mainMenuPanelRoot.activeSelf;
         public bool IsCountdownVisible => countdownRoot != null && countdownRoot.activeSelf;
@@ -359,11 +364,7 @@ namespace OmTouk.Gameplay
         string GetRacerDisplayName(RacerProgress racer) =>
             racer.Boat == playerBoat ? "YOU" : $"BOAT {racer.RacerId}";
 
-        static string FormatPlacement(int place)
-        {
-            if (place % 100 >= 11 && place % 100 <= 13) return place + "TH";
-            return place + (place % 10 == 1 ? "ST" : place % 10 == 2 ? "ND" : place % 10 == 3 ? "RD" : "TH");
-        }
+        static string FormatPlacement(int place) => CompetitiveProgressSnapshot.FormatOrdinal(place);
 
         public void UpdateInputHints(RaceState state)
         {
@@ -413,6 +414,7 @@ namespace OmTouk.Gameplay
             SetGameplayHudVisible(false);
 
             mainMenuPanelRoot.SetActive(true);
+            UpdateMainMenuRecords(GetCurrentSavedProgress());
             SetMenuGlassBlurActive(true);
             RefreshLayout(mainMenuCardRect);
             SelectButton(playButton);
@@ -459,6 +461,23 @@ namespace OmTouk.Gameplay
 
         public void ShowFinishPanel(float completionSeconds, float bestSeconds, bool isNewBest, int attemptNumber)
         {
+            ShowFinishPanel(
+                completionSeconds,
+                bestSeconds,
+                isNewBest,
+                attemptNumber,
+                isFirstRecord: isNewBest && attemptNumber <= 1,
+                countsAsCompetitiveRecord: true);
+        }
+
+        public void ShowFinishPanel(
+            float completionSeconds,
+            float bestSeconds,
+            bool isNewBest,
+            int attemptNumber,
+            bool isFirstRecord,
+            bool countsAsCompetitiveRecord)
+        {
             BuildUiIfNeeded();
             if (finishPanelRoot == null) return;
 
@@ -467,20 +486,44 @@ namespace OmTouk.Gameplay
             SetMenuGlassBlurActive(false);
 
             string actualText = RaceManager.FormatRaceTime(completionSeconds);
-            string bestText = bestSeconds > 0f ? RaceManager.FormatRaceTime(bestSeconds) : actualText;
+            string bestText = CompetitiveProgressService.IsValidTime(bestSeconds)
+                ? RaceManager.FormatRaceTime(bestSeconds)
+                : CompetitiveProgressSnapshot.NoTimeText;
 
-            finishTitleText.text = "RACE COMPLETE";
+            finishTitleText.text = countsAsCompetitiveRecord ? "RACE COMPLETE" : "PRACTICE COMPLETE";
             finishTimeLabelText.text = "COMPLETION TIME";
             finishTimeValueText.text = actualText;
             finishBestValueText.text = bestText;
             finishAttemptText.text = "#" + Mathf.Max(1, attemptNumber);
             restartButtonText.text = "Restart Race";
             UpdateFinishResults(raceManager?.GetStandings());
+            UpdateFinishRecords(GetCurrentSavedProgress());
 
             if (finishRecordText != null)
             {
-                finishRecordText.gameObject.SetActive(isNewBest);
-                finishRecordText.text = attemptNumber <= 1 ? "FIRST TIME" : "NEW BEST!";
+                if (!countsAsCompetitiveRecord)
+                {
+                    finishRecordText.gameObject.SetActive(true);
+                    finishRecordText.color = TextGray;
+                    finishRecordText.text = "UNRANKED · NOT SAVED";
+                }
+                else if (isFirstRecord)
+                {
+                    finishRecordText.gameObject.SetActive(true);
+                    finishRecordText.color = GoGreenColor;
+                    finishRecordText.text = "FIRST TIME";
+                }
+                else if (isNewBest)
+                {
+                    finishRecordText.gameObject.SetActive(true);
+                    finishRecordText.color = GoGreenColor;
+                    finishRecordText.text = "NEW BEST!";
+                }
+                else
+                {
+                    finishRecordText.gameObject.SetActive(false);
+                    finishRecordText.text = string.Empty;
+                }
             }
 
             SetGameplayHudVisible(false);
@@ -488,6 +531,13 @@ namespace OmTouk.Gameplay
             SetMenuGlassBlurActive(true);
             RefreshLayout(finishCardRect);
             SelectButton(restartButton);
+        }
+
+        CompetitiveProgressSnapshot GetCurrentSavedProgress()
+        {
+            if (!Application.isPlaying) return CompetitiveProgressSnapshot.Empty;
+            if (raceManager != null) return raceManager.SavedProgress;
+            return CompetitiveProgressService.Shared.Snapshot;
         }
 
         void UpdateFinishResults(IReadOnlyList<RacerProgress> standings)
