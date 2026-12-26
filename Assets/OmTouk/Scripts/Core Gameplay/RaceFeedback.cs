@@ -158,7 +158,7 @@ namespace OmTouk.Gameplay
             var main = _splash.main;
             main.playOnAwake = false;
             main.loop = true;
-            main.maxParticles = 128;
+            main.maxParticles = 384;
             main.simulationSpace = ParticleSystemSimulationSpace.World;
             main.startLifetime = new ParticleSystem.MinMaxCurve(0.2f, 0.48f);
             main.startSize = new ParticleSystem.MinMaxCurve(0.11f, 0.32f);

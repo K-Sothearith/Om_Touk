@@ -10,6 +10,8 @@ namespace OmTouk.Gameplay
         bool _festivalThemeApplied;
         Text _finishPlacement;
         FestivalMark _finishCoinMark;
+        static readonly Color TitleDarkBrown = new Color32(56, 26, 12, 255);
+        static readonly Color TitleGoldBorder = new Color32(252, 207, 25, 128);
         static readonly Color ResultsRowTint = new Color(0.24f, 0.165f, 0.133f, .23f);
 
         void ApplyFestivalTheme(Canvas canvas)
@@ -48,7 +50,7 @@ namespace OmTouk.Gameplay
         {
             RectTransform content = mainMenuCardRect;
             SetFrame(content, new Vector2(0f, .5f), new Vector2(0f, .5f),
-                new Vector2(104f, 34f), new Vector2(610f, 536f));
+                new Vector2(152f, 34f), new Vector2(610f, 536f));
             HideLegacyBacking(content);
             Backdrop(mainMenuPanelRoot, .03f, FestivalMark.Shape.FadeLeft, .96f, .63f);
             FestivalUi.AddReveal(content.gameObject);
@@ -56,16 +58,52 @@ namespace OmTouk.Gameplay
             var weave = FestivalUi.Mark(content, "Woven trim", FestivalMark.Shape.Weave, FestivalUi.Gold);
             Place(weave.rectTransform, 0f, 20f, 106f, 16f);
             AddLabel(content, "FestivalName", "BON OM TOUK", 23, FestivalUi.Gold, 0f, 52f, 440f, 34f);
-            Restyle(content, "MainMenuTitleText", "OM TOUK", 123, FestivalUi.Ivory,
+            Restyle(content, "MainMenuTitleText", "OM TOUK", 123, TitleDarkBrown,
                 -4f, 81f, 665f, 156f);
-            content.Find("MainMenuTitleText").GetComponent<Text>().font = GetFont();
+            ApplyMainMenuTitleDesign(content);
             Restyle(content, "MainMenuSubtitleText", "Khmer longboat racing", 24, FestivalUi.Ivory,
-                0f, 246f, 540f, 38f);
+                0f, 250f, 540f, 38f);
             PlaceRule(content, "MainMenuDivider", 0f, 305f, 396f);
 
             PlaceCarvedButton(playButton, 24f, 334f);
             PlaceCarvedButton(practiceButton, 24f, 417f);
             PlaceCarvedButton(quitButton, 24f, 500f);
+        }
+
+        static void ApplyMainMenuTitleDesign(RectTransform content)
+        {
+            Text titleLabel = content.Find("MainMenuTitleText").GetComponent<Text>();
+            titleLabel.font = GetFont();
+            if (titleLabel.TryGetComponent(out Shadow shadow)) shadow.enabled = false;
+
+            Sprite logoSprite = Resources.Load<Sprite>("KhmerUi/OmToukTitle");
+            if (logoSprite != null)
+            {
+                // Keep the Text object intact for scene references while rendering the crisp bordered emblem.
+                titleLabel.color = Color.clear;
+                var existing = content.Find("MainMenuTitleEmblem");
+                Image emblem = existing != null
+                    ? existing.GetComponent<Image>()
+                    : new GameObject("MainMenuTitleEmblem", typeof(RectTransform), typeof(Image)).GetComponent<Image>();
+                emblem.rectTransform.SetParent(content, false);
+                emblem.sprite = logoSprite;
+                emblem.color = Color.white;
+                emblem.preserveAspect = true;
+                emblem.raycastTarget = false;
+                float aspect = logoSprite.rect.height > 0f ? logoSprite.rect.width / logoSprite.rect.height : 4.7635f;
+                const float width = 684f;
+                Place(emblem.rectTransform, -12f, 90f, width, width / aspect);
+                emblem.transform.SetSiblingIndex(titleLabel.transform.GetSiblingIndex() + 1);
+                return;
+            }
+
+            // Fallback if sprite resource is unavailable: dark brown text with #FCCF19 @ 0.5 alpha outline.
+            titleLabel.color = TitleDarkBrown;
+            Outline outline = titleLabel.GetComponent<Outline>();
+            if (outline == null) outline = titleLabel.gameObject.AddComponent<Outline>();
+            outline.effectColor = TitleGoldBorder;
+            outline.effectDistance = new Vector2(3f, -3f);
+            outline.useGraphicAlpha = true;
         }
 
         void StylePauseMenu()

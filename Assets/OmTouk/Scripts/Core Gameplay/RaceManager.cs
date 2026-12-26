@@ -615,7 +615,6 @@ namespace OmTouk.Gameplay
             raceUi.UpdateTimerDisplay(CurrentState, CurrentState == RaceState.Finished ? CompletionTime : ElapsedTime, BestTime);
             raceUi.UpdateProgressDisplay(RaceProgress, DistanceCoveredMeters, _courseDistanceMeters);
             raceUi.UpdateStandingsDisplay(CurrentState, GetStandings(), _courseDistanceMeters);
-            raceUi.UpdateInputHints(CurrentState);
         }
 
         void FindMissingLinks()
