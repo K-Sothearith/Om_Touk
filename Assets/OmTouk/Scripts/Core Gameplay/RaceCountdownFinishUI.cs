@@ -22,13 +22,11 @@ namespace OmTouk.Gameplay
         public Player_controller playerBoat;
         public CoinManager coinManager;
         public Sprite panelFillSprite;
-        public Sprite panelBorderSprite;
         public Sprite coinIconSprite;
 
         [Header("Countdown Elements")]
         public GameObject countdownRoot;
         public RectTransform countdownBadgeRect;
-        public Image countdownBorderImage;
         public Text countdownNumberText;
         public Text countdownHintText;
 
@@ -84,7 +82,6 @@ namespace OmTouk.Gameplay
         [Header("Finish Panel Elements")]
         public GameObject finishPanelRoot;
         public RectTransform finishCardRect;
-        public Text finishBannerText;
         public Text finishTitleText;
         public Text finishRecordText;
         public Text finishTimeLabelText;
@@ -108,11 +105,9 @@ namespace OmTouk.Gameplay
 
         [Header("Overlay Glass Theme")]
         [Range(0f, 1f)] public float menuGlassBlurRadius = 0.72f;
-        [Range(0f, 1f)] public float menuGlassTintAlpha = 0.24f;
 
         static Font s_DefaultFont;
         static Sprite s_FallbackFill;
-        static Sprite s_FallbackBorder;
         static Sprite s_FallbackCoinIcon;
 
         Volume _menuBlurVolume;
@@ -129,7 +124,6 @@ namespace OmTouk.Gameplay
         int _recentCombo;
         bool _isBuildingUi;
         string _activeHintSummary = string.Empty;
-        GameObject _lastHighlightedButton;
         readonly List<Button> _managedButtons = new List<Button>(12);
 
         public string CountdownDisplayText => countdownNumberText != null ? countdownNumberText.text : string.Empty;
@@ -223,7 +217,6 @@ namespace OmTouk.Gameplay
             }
 
             HandleOverlayNavigation();
-            UpdateButtonFocus();
 
             if (raceManager != null &&
                 (raceManager.CurrentState == RaceState.Racing || raceManager.CurrentState == RaceState.Countdown))
@@ -476,13 +469,12 @@ namespace OmTouk.Gameplay
             string actualText = RaceManager.FormatRaceTime(completionSeconds);
             string bestText = bestSeconds > 0f ? RaceManager.FormatRaceTime(bestSeconds) : actualText;
 
-            if (finishBannerText != null) finishBannerText.text = "RACE COMPLETE";
             finishTitleText.text = "RACE COMPLETE";
             finishTimeLabelText.text = "COMPLETION TIME";
             finishTimeValueText.text = actualText;
             finishBestValueText.text = bestText;
             finishAttemptText.text = "#" + Mathf.Max(1, attemptNumber);
-            restartButtonText.text = "RESTART RACE";
+            restartButtonText.text = "Restart Race";
             UpdateFinishResults(raceManager?.GetStandings());
 
             if (finishRecordText != null)
@@ -603,26 +595,20 @@ namespace OmTouk.Gameplay
                 && playButton != null
                 && practiceButton != null
                 && quitButton != null
-                && countdownRoot != null
                 && finishPanelRoot != null
                 && pausePanelRoot != null
-                && telemetryPanelRoot != null
-                && coinPanelRoot != null
-                && coinCountText != null
-                && timerPanelRoot != null
-                && progressPanelRoot != null
-                && timerClockText != null
                 && restartButton != null
                 && finishMainMenuButton != null
                 && resumeButton != null
                 && pauseRestartButton != null
                 && pausePracticeButton != null
-                && pauseMainMenuButton != null
-                && inputHintsRow != null)
+                && pauseMainMenuButton != null)
             {
                 if (!_festivalThemeApplied)
                 {
-                    bool themedHud = timerPanelRoot.transform.Find("Surface silhouette") != null;
+                    bool themedHud = timerPanelRoot != null &&
+                        timerPanelRoot.transform.Find("Surface silhouette")?.GetComponent<FestivalMark>()?.Design
+                        == FestivalMark.Shape.TimerScroll;
                     if (!HasGameplayHud || !themedHud) RebuildGameplayHud();
                     ApplyFestivalTheme(GetComponentInChildren<Canvas>(true));
                 }
@@ -838,31 +824,11 @@ namespace OmTouk.Gameplay
             }
         }
 
-        void UpdateButtonFocus()
-        {
-            GameObject selected = EventSystem.current != null ? EventSystem.current.currentSelectedGameObject : null;
-            if (selected == _lastHighlightedButton) return;
-            _lastHighlightedButton = selected;
-
-            for (int i = 0; i < _managedButtons.Count; i++)
-            {
-                Button btn = _managedButtons[i];
-                if (btn == null) continue;
-                Transform focusBar = btn.transform.Find("FocusBar");
-                if (focusBar != null)
-                {
-                    focusBar.gameObject.SetActive(btn.gameObject == selected);
-                }
-
-            }
-        }
-
         void SelectButton(Button btn)
         {
             if (btn == null || EventSystem.current == null) return;
             EventSystem.current.SetSelectedGameObject(null);
             EventSystem.current.SetSelectedGameObject(btn.gameObject);
-            UpdateButtonFocus();
         }
 
         static void ClearEventSystemSelection()
@@ -1044,7 +1010,6 @@ namespace OmTouk.Gameplay
             content.offsetMin = Vector2.zero;
             content.offsetMax = Vector2.zero;
             finishCardRect = content;
-            finishBannerText = null;
 
             finishTitleText = CreateText("FinishTitleText", content, "FINISH!", 64, FontStyle.Bold,
                 GoldColor, TextAnchor.MiddleCenter, new Vector2(0.1f, 0.675f), new Vector2(0.9f, 0.825f),
@@ -1070,9 +1035,9 @@ namespace OmTouk.Gameplay
                 new Vector2(0.5f, 0.615f), new Vector2(0.5f, 0.615f), new Vector2(0.5f, 0.5f),
                 Vector2.zero, new Vector2(360f, 2f));
 
-            RectTransform timeCard = CreateBox("CompletionTimeCard", content,
+            RectTransform timeCard = CreateSolidBox("CompletionTimeCard", content, Color.clear,
                 new Vector2(0.5f, 0.490f), new Vector2(0.5f, 0.490f), new Vector2(0.5f, 0.5f),
-                Vector2.zero, new Vector2(600f, 148f), Color.white, HudStroke);
+                Vector2.zero, new Vector2(600f, 148f));
 
             finishTimeLabelText = CreateText("FinishTimeLabelText", timeCard, "COMPLETION TIME", 15, FontStyle.Bold,
                 TextGray, TextAnchor.UpperCenter, new Vector2(0f, 0.74f), new Vector2(1f, 0.96f),
@@ -1115,9 +1080,9 @@ namespace OmTouk.Gameplay
 
         void CreateFinishResults(RectTransform content)
         {
-            RectTransform panel = CreateBox("RaceResults", content,
+            RectTransform panel = CreateSolidBox("RaceResults", content, Color.clear,
                 new Vector2(0.5f, 0.19f), new Vector2(0.5f, 0.39f), new Vector2(0.5f, 0.5f),
-                Vector2.zero, new Vector2(600f, 0f), Color.white, HudStroke);
+                Vector2.zero, new Vector2(600f, 0f));
             CreateText("ResultsHeading", panel, "RACE RESULTS", 16, FontStyle.Bold, HudMuted,
                 TextAnchor.MiddleLeft, new Vector2(0f, 0.77f), new Vector2(0.6f, 1f),
                 new Vector2(22f, 0f), Vector2.zero);
@@ -1151,9 +1116,9 @@ namespace OmTouk.Gameplay
 
         Button CreateStyledButton(string name, RectTransform parent, string label, Vector2 anchorPos, Vector2 size)
         {
-            RectTransform btnRect = CreateBox(name, parent,
+            RectTransform btnRect = CreateSolidBox(name, parent, Color.clear,
                 anchorPos, anchorPos, new Vector2(0.5f, 0.5f),
-                Vector2.zero, size, Color.white, HudStroke);
+                Vector2.zero, size);
 
             Button btn = btnRect.gameObject.AddComponent<Button>();
             btn.targetGraphic = btnRect.GetComponent<Image>();
@@ -1210,48 +1175,6 @@ namespace OmTouk.Gameplay
             {
                 inputModule.AssignDefaultActions();
             }
-        }
-
-        RectTransform CreateBox(
-            string name,
-            RectTransform parent,
-            Vector2 anchorMin,
-            Vector2 anchorMax,
-            Vector2 pivot,
-            Vector2 pos,
-            Vector2 size,
-            Color fillColor,
-            Color borderColor)
-        {
-            GameObject go = new GameObject(name, typeof(RectTransform), typeof(Image));
-            go.transform.SetParent(parent, false);
-            RectTransform rect = go.GetComponent<RectTransform>();
-            rect.anchorMin = anchorMin;
-            rect.anchorMax = anchorMax;
-            rect.pivot = pivot;
-            rect.anchoredPosition = pos;
-            rect.sizeDelta = size;
-
-            Image bg = go.GetComponent<Image>();
-            bg.sprite = GetFillSprite();
-            bg.type = Image.Type.Sliced;
-            bg.color = fillColor;
-
-            GameObject borderGo = new GameObject("Border", typeof(RectTransform), typeof(Image));
-            borderGo.transform.SetParent(rect, false);
-            RectTransform bRect = borderGo.GetComponent<RectTransform>();
-            bRect.anchorMin = Vector2.zero;
-            bRect.anchorMax = Vector2.one;
-            bRect.offsetMin = Vector2.zero;
-            bRect.offsetMax = Vector2.zero;
-
-            Image borderImg = borderGo.GetComponent<Image>();
-            borderImg.sprite = GetBorderSprite();
-            borderImg.type = Image.Type.Sliced;
-            borderImg.color = borderColor;
-            borderImg.raycastTarget = false;
-
-            return rect;
         }
 
         static RectTransform CreateSolidBox(
@@ -1332,15 +1255,8 @@ namespace OmTouk.Gameplay
         Sprite GetFillSprite()
         {
             if (panelFillSprite != null) return panelFillSprite;
-            if (s_FallbackFill == null) s_FallbackFill = BuildSprite(64, 14, filled: true);
+            if (s_FallbackFill == null) s_FallbackFill = BuildFillSprite(64, 14);
             return s_FallbackFill;
-        }
-
-        Sprite GetBorderSprite()
-        {
-            if (panelBorderSprite != null) return panelBorderSprite;
-            if (s_FallbackBorder == null) s_FallbackBorder = BuildSprite(64, 14, filled: false);
-            return s_FallbackBorder;
         }
 
         Sprite GetCoinIconSprite()
@@ -1420,14 +1336,14 @@ namespace OmTouk.Gameplay
             return tex;
         }
 
-        static Sprite BuildSprite(int size, int radius, bool filled)
+        static Sprite BuildFillSprite(int size, int radius)
         {
-            Texture2D tex = BuildRoundedRectTexture(size, radius, filled);
+            Texture2D tex = BuildRoundedRectTexture(size, radius);
             Vector4 border = new Vector4(radius + 2, radius + 2, radius + 2, radius + 2);
             return Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), 100f, 0, SpriteMeshType.FullRect, border);
         }
 
-        public static Texture2D BuildRoundedRectTexture(int size, int radius, bool filled)
+        public static Texture2D BuildRoundedRectTexture(int size, int radius)
         {
             Texture2D tex = new Texture2D(size, size, TextureFormat.RGBA32, false)
             {
@@ -1436,7 +1352,6 @@ namespace OmTouk.Gameplay
             };
 
             float r = radius;
-            float thickness = 3f;
             for (int y = 0; y < size; y++)
             {
                 for (int x = 0; x < size; x++)
@@ -1445,12 +1360,6 @@ namespace OmTouk.Gameplay
                     float dy = Mathf.Max(0f, Mathf.Max(r - y - 0.5f, y + 0.5f - (size - r)));
                     float dist = Mathf.Sqrt(dx * dx + dy * dy);
                     float alpha = Mathf.Clamp01(r - dist + 0.5f);
-
-                    if (!filled)
-                    {
-                        float inner = Mathf.Clamp01((r - thickness) - dist + 0.5f);
-                        alpha = Mathf.Clamp01(alpha - inner);
-                    }
 
                     tex.SetPixel(x, y, new Color(1f, 1f, 1f, alpha));
                 }

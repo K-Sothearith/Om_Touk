@@ -14,8 +14,7 @@ namespace OmTouk.Gameplay
         static readonly Color HudMint = FestivalUi.Success;
         static readonly Color HudMiss = FestivalUi.Warning;
         static readonly Color HudTrack = FestivalUi.Track;
-        static readonly Color HudPlayerRow = FestivalUi.PlayerRow;
-        static readonly Color HudButtonDown = FestivalUi.RiverPressed;
+        static readonly Color HudButtonDown = FestivalUi.DarkWood;
         static readonly string[] CountdownDigits = { "", "1", "2", "3" };
 
         [System.Serializable]
@@ -115,12 +114,12 @@ namespace OmTouk.Gameplay
         }
 
         static RectTransform HudPanel(string label, RectTransform parent, Vector2 anchor, Vector2 pivot,
-            Vector2 offset, Vector2 size, FestivalMark.Shape shape = FestivalMark.Shape.Instrument)
+            Vector2 offset, Vector2 size, Color fill, FestivalMark.Shape shape = FestivalMark.Shape.Instrument)
         {
             var box = new GameObject(label, typeof(RectTransform)).GetComponent<RectTransform>();
             box.SetParent(parent, false);
             SetFrame(box, anchor, pivot, offset, size);
-            var surface = FestivalUi.Mark(box, "Surface silhouette", shape, FestivalUi.River);
+            var surface = FestivalUi.Mark(box, "Surface silhouette", shape, fill);
             FestivalUi.Stretch(surface.rectTransform);
             return box;
         }
@@ -167,26 +166,31 @@ namespace OmTouk.Gameplay
 
         void CreateStandingsHud(RectTransform parent)
         {
-            var box = HudPanel("Standings", parent, Vector2.up, Vector2.up, new Vector2(36f, -27f), new Vector2(310f, 235f));
+            var box = HudPanel("Standings", parent, Vector2.up, Vector2.up, new Vector2(34f, -24f),
+                new Vector2(252f, 195f), Color.white, FestivalMark.Shape.StandingsScroll);
             standingsPanelRoot = box.gameObject;
-            HudLabel("PositionLabel", box, "POSITION", 16, HudMuted, 23f, 13f, 200f, 23f);
-            playerPlaceText = HudDisplay(HudLabel("PlayerPosition", box, "—", 65, HudGold, 19f, 34f, 126f, 75f));
-            HudLabel("StandingsLabel", box, "LIVE STANDINGS", 14, HudMuted, 139f, 74f, 149f, 23f, TextAnchor.MiddleRight);
-            HudBlock("Gold rule", box, HudStroke, Vector2.up, Vector2.up, new Vector2(22f, -107f), new Vector2(266f, 2f));
+            HudLabel("StandingsLabel", box, "LIVE STANDINGS", 15, HudGold, 27f, 32f, 141f, 20f);
+            HudLabel("PositionLabel", box, "YOUR POSITION", 13, HudMuted, 27f, 51f, 132f, 19f);
+            playerPlaceText = HudDisplay(HudLabel("PlayerPosition", box, "—", 34, HudGold,
+                154f, 29f, 69f, 42f, TextAnchor.MiddleRight));
+            HudBlock("Gold rule", box, HudStroke, Vector2.up, Vector2.up, new Vector2(26f, -73f), new Vector2(197f, 1f));
 
             standingsRowTexts = new Text[4];
             standingCells = new StandingCells[4];
             for (int i = 0; i < standingCells.Length; i++)
             {
                 var row = HudBlock($"RacerRow{i + 1}", box, Color.clear, Vector2.up, Vector2.up,
-                    new Vector2(18f, -113f - i * 27f), new Vector2(271f, 26f));
-                standingsRowTexts[i] = HudLabel("Racer", row, "", 17, HudText, 68f, 0f, 109f, 26f);
+                    new Vector2(25f, -78f - i * 26f), new Vector2(199f, 25f));
+                standingsRowTexts[i] = HudLabel("Racer", row, "", 16, HudText, 51f, 0f, 87f, 25f);
                 standingCells[i] = new StandingCells
                 {
-                    place = HudLabel("Place", row, "", 16, HudMuted, 9f, 0f, 50f, 26f),
-                    progress = HudLabel("Progress", row, "", 15, HudMuted, 181f, 0f, 80f, 26f, TextAnchor.MiddleRight),
+                    place = HudDisplay(HudLabel("Place", row, "", 18, HudMuted, 7f, 0f, 44f, 25f)),
+                    progress = HudLabel("Progress", row, "", 14, HudMuted, 128f, 0f, 64f, 25f, TextAnchor.MiddleRight),
                     surface = row.GetComponent<Image>()
                 };
+                if (i < standingCells.Length - 1)
+                    HudBlock("Row rule", row, HudStroke * new Color(1f, 1f, 1f, .32f),
+                        Vector2.up, Vector2.up, new Vector2(4f, -24f), new Vector2(191f, 1f));
             }
             box.gameObject.SetActive(false);
         }
@@ -221,7 +225,7 @@ namespace OmTouk.Gameplay
                 {
                     standingsRowTexts[i].text = GetRacerDisplayName(racer);
                     standingsRowTexts[i].color = cell.place.color = player ? HudGold : HudText;
-                    cell.surface.color = player ? HudPlayerRow : Color.clear;
+                    cell.surface.color = player ? FestivalUi.HeritageRed : Color.clear;
                 }
                 if (shown.place != place) cell.place.text = FormatPlacement(place);
                 if (shown.progress != progress || shown.finished != racer.HasFinished || changedRacer)
@@ -236,22 +240,23 @@ namespace OmTouk.Gameplay
         void CreateTimeHud(RectTransform parent)
         {
             var anchor = new Vector2(.5f, 1f);
-            var box = HudPanel("Race Clock", parent, anchor, anchor, new Vector2(0f, -25f), new Vector2(388f, 128f));
+            var box = HudPanel("Race Clock", parent, anchor, anchor, new Vector2(0f, -22f),
+                new Vector2(454f, 135f), Color.white, FestivalMark.Shape.TimerScroll);
             timerPanelRoot = box.gameObject;
-            timerTitleText = HudLabel("State", box, "RACE TIME", 15, HudGold, 23f, 10f, 338f, 22f);
-            timerClockText = HudDisplay(HudLabel("Clock", box, "00:00.00", 55, HudText, 20f, 26f, 245f, 63f));
-            timerBestText = HudLabel("BestTime", box, "BEST  --:--.--", 14, HudMuted, 240f, 48f, 121f, 31f, TextAnchor.MiddleRight);
-            var progress = HudRect("Authorized Progress", box, 23f, 87f, 338f, 33f);
+            timerTitleText = HudLabel("State", box, "RACE TIME", 15, HudGold, 33f, 19f, 374f, 21f);
+            timerClockText = HudDisplay(HudLabel("Clock", box, "00:00.00", 53, HudText, 30f, 35f, 268f, 55f));
+            timerBestText = HudLabel("BestTime", box, "BEST  --:--.--", 14, HudMuted, 280f, 48f, 125f, 31f, TextAnchor.MiddleRight);
+            var progress = HudRect("Authorized Progress", box, 33f, 87f, 372f, 33f);
             progressPanelRoot = progress.gameObject;
-            progressDistanceText = HudLabel("Distance", progress, "0 m", 14, HudMuted, 0f, 0f, 253f, 18f);
-            progressPercentText = HudLabel("Percent", progress, "0%", 16, HudGold, 258f, 0f, 80f, 18f, TextAnchor.MiddleRight);
-            var track = HudBlock("Progress Track", progress, HudTrack, Vector2.up, Vector2.up, new Vector2(0f, -23f), new Vector2(338f, 4f));
+            progressDistanceText = HudLabel("Distance", progress, "0 m", 14, HudMuted, 0f, 0f, 272f, 18f);
+            progressPercentText = HudLabel("Percent", progress, "0%", 16, HudGold, 292f, 0f, 80f, 18f, TextAnchor.MiddleRight);
+            var track = HudBlock("Progress Track", progress, HudTrack, Vector2.up, Vector2.up, new Vector2(0f, -22f), new Vector2(372f, 4f));
             progressFillImage = CreateFillBar("Progress Fill", track, HudGold);
         }
 
         void CreateCoinsHud(RectTransform parent)
         {
-            var box = HudPanel("Coins", parent, Vector2.one, Vector2.one, new Vector2(-35f, -27f), new Vector2(238f, 153f));
+            var box = HudPanel("Coins", parent, Vector2.one, Vector2.one, new Vector2(-35f, -27f), new Vector2(238f, 153f), Color.white, FestivalMark.Shape.LacquerPlaque);
             coinPanelRoot = box.gameObject;
             coinIconRect = HudRect("Coin mark", box, 24f, 19f, 26f, 26f);
             coinIconRect.pivot = new Vector2(.5f, .5f);
@@ -260,7 +265,7 @@ namespace OmTouk.Gameplay
             coinIconImage.sprite = GetCoinIconSprite();
             coinIconImage.preserveAspect = true;
             coinIconImage.raycastTarget = false;
-            HudLabel("CoinLabelText", box, "COINS", 15, HudMuted, 62f, 7f, 110f, 18f);
+            HudLabel("CoinLabelText", box, "COINS", 15, HudGold, 62f, 7f, 110f, 18f);
             coinCountText = HudDisplay(HudLabel("Collected", box, "00", 35, HudText, 62f, 24f, 100f, 35f));
             coinTotalText = HudLabel("Available", box, "", 16, HudMuted, 155f, 26f, 53f, 30f, TextAnchor.MiddleRight);
             HudBlock("Telemetry rule", box, HudStroke, Vector2.up, Vector2.up, new Vector2(23f, -64f), new Vector2(185f, 1f));
@@ -278,15 +283,17 @@ namespace OmTouk.Gameplay
             speedMaxText = HudLabel("TopSpeed", box, "", 13, HudMuted, 142f, 7f, 68f, 21f, TextAnchor.MiddleRight);
             speedValueText = HudDisplay(HudLabel("SpeedValue", box, "0.0 m/s", 36, HudText, 23f, 27f, 188f, 37f));
             var track = HudBlock("Speed Track", box, HudTrack, Vector2.up, Vector2.up, new Vector2(24f, -67f), new Vector2(184f, 4f));
-            speedFillImage = CreateFillBar("Speed Fill", track, HudMint);
+            speedFillImage = CreateFillBar("Speed Fill", track, HudGold);
         }
 
         void CreateRhythmHud(RectTransform parent)
         {
             var anchor = new Vector2(.5f, 0f);
-            var box = HudPanel("Paddle Rhythm", parent, anchor, anchor, new Vector2(0f, 28f), new Vector2(512f, 90f));
-            telemetryPanelRoot = box.gameObject;
-            HudLabel("RhythmTitle", box, "PADDLE RHYTHM", 15, HudText, 17f, 6f, 212f, 23f);
+            var boat = HudPanel("Paddle Rhythm", parent, anchor, anchor, new Vector2(0f, 27f),
+                new Vector2(620f, 116f), Color.white, FestivalMark.Shape.DragonRhythm);
+            telemetryPanelRoot = boat.gameObject;
+            var box = HudRect("Rhythm instruments", boat, 58f, 16f, 512f, 90f);
+            HudLabel("RhythmTitle", box, "PADDLE RHYTHM", 15, HudGold, 17f, 6f, 212f, 23f);
             rhythmFeedbackText = HudLabel("RhythmFeedback", box, "WAIT FOR GO", 17, HudMuted, 267f, 4f, 220f, 27f, TextAnchor.MiddleRight);
             var track = HudBlock("Timing Track", box, HudTrack, Vector2.up, Vector2.up, new Vector2(24f, -38f), new Vector2(464f, 17f));
             beatTrackRect = track;
@@ -370,10 +377,9 @@ namespace OmTouk.Gameplay
         void CreateCountdownHud(RectTransform parent)
         {
             var anchor = new Vector2(.5f, .65f);
-            var box = HudPanel("Countdown", parent, anchor, new Vector2(.5f, .5f), Vector2.zero, new Vector2(286f, 172f), FestivalMark.Shape.Prow);
+            var box = HudPanel("Countdown", parent, anchor, new Vector2(.5f, .5f), Vector2.zero, new Vector2(286f, 172f), Color.white, FestivalMark.Shape.LacquerPlaque);
             countdownRoot = box.gameObject;
             countdownBadgeRect = box;
-            countdownBorderImage = null;
             var trim = FestivalUi.Mark(box, "Woven trim", FestivalMark.Shape.Weave, HudGold);
             Place(trim.rectTransform, 99f, 19f, 80f, 12f);
             countdownNumberText = HudDisplay(HudLabel("Count", box, "3", 86, HudGold, 24f, 31f, 235f, 99f, TextAnchor.MiddleCenter));
@@ -384,7 +390,7 @@ namespace OmTouk.Gameplay
         void CreateRecoveryHud(RectTransform parent)
         {
             var anchor = new Vector2(.5f, .74f);
-            var box = HudPanel("Recovery Notice", parent, anchor, new Vector2(.5f, .5f), Vector2.zero, new Vector2(282f, 45f));
+            var box = HudPanel("Recovery Notice", parent, anchor, new Vector2(.5f, .5f), Vector2.zero, new Vector2(282f, 45f), FestivalUi.DarkWood);
             recoveryNotice = box.gameObject;
             FestivalUi.AddReveal(recoveryNotice);
             var paddle = FestivalUi.Mark(box, "Recovery paddle", FestivalMark.Shape.Paddle, HudGold);
@@ -408,7 +414,7 @@ namespace OmTouk.Gameplay
         void CreateInputHud(RectTransform parent)
         {
             var anchor = new Vector2(1f, 0f);
-            var box = HudPanel("Input Indicators", parent, anchor, anchor, new Vector2(-32f, 28f), new Vector2(286f, 117f));
+            var box = HudPanel("Input Indicators", parent, anchor, anchor, new Vector2(-32f, 28f), new Vector2(286f, 117f), Color.white, FestivalMark.Shape.LacquerPlaque);
             inputHintsRoot = box.gameObject;
             inputHintsRow = box;
             inputChips = new InputChip[4];
