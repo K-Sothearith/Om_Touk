@@ -6,6 +6,15 @@ EditorBuildSettings:
   serializedVersion: 2
   m_Scenes:
   - enabled: 1
+    path: Assets/Scenes/MainMenu.unity
+    guid: 18e50f0a2a6f41c5908aa3728e73e5f6
+  - enabled: 1
+    path: Assets/Scenes/Racing.unity
+    guid: 834686d89b24429fa9cb33d0b39f46f5
+  - enabled: 1
+    path: Assets/Scenes/PracticeTutorial.unity
+    guid: 2067856edfac4da6955e9f3a3ea0e3f3
+  - enabled: 0
     path: Assets/Scenes/OmTouk.unity
     guid: 723f8e24d1a154435b0903d5b2f59df3
   - enabled: 0

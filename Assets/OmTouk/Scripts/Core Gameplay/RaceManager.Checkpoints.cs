@@ -150,7 +150,7 @@ namespace OmTouk.Gameplay
         bool CanFinish(RacerProgress racer)
         {
             return CurrentState == RaceState.Racing && racer != null && !racer.HasFinished
-                && (checkpoints == null || checkpoints.Length == 0
+                && (IsPracticeMode || checkpoints == null || checkpoints.Length == 0
                     || (_checkpointsReady && racer.LastCheckpointIndex == CheckpointCount - 1));
         }
 

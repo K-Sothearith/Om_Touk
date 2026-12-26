@@ -42,6 +42,10 @@ namespace OmTouk.Gameplay
         [SerializeField] Text coinTotalText;
         [SerializeField] InputChip[] inputChips;
         [SerializeField] GameObject recoveryNotice;
+        [SerializeField] Image boostFillImage;
+        [SerializeField] Text boostValueText;
+        [SerializeField] GameObject practiceGuideRoot;
+        [SerializeField] Text practiceGuideText;
 
         struct StandingDisplay
         {
@@ -64,7 +68,8 @@ namespace OmTouk.Gameplay
         Player_controller _zonesBoat;
 
         public bool HasGameplayHud => gameplayHudRoot != null && speedPanelRoot != null &&
-            standingCells != null && standingCells.Length == 4 && inputChips != null && inputChips.Length == 4;
+            standingCells != null && standingCells.Length == 4 && inputChips != null && inputChips.Length == 4
+            && boostFillImage != null && boostValueText != null && practiceGuideRoot != null && practiceGuideText != null;
 
         public void RebuildGameplayHud()
         {
@@ -73,7 +78,7 @@ namespace OmTouk.Gameplay
             var parent = (RectTransform)canvas.transform;
 
             foreach (GameObject root in new[] { gameplayHudRoot, telemetryPanelRoot, coinPanelRoot,
-                standingsPanelRoot, timerPanelRoot, progressPanelRoot, countdownRoot, inputHintsRoot })
+                standingsPanelRoot, timerPanelRoot, progressPanelRoot, countdownRoot, inputHintsRoot, practiceGuideRoot })
             {
                 if (root == null || root.transform.parent != parent) continue;
                 root.SetActive(false);
@@ -99,6 +104,7 @@ namespace OmTouk.Gameplay
             CreateCoinsHud(root);
             CreateSpeedHud(root);
             CreateRhythmHud(root);
+            CreatePracticeGuide(root);
             CreateInputHud(root);
             CreateCountdownHud(root);
             CreateRecoveryHud(root);
@@ -109,6 +115,9 @@ namespace OmTouk.Gameplay
             _shownBestTime = -1;
             _shownGrade = (PaddleGrade)(-1);
             _lastHintState = (RaceState)(-1);
+            _practiceHasSteered = false;
+            _practiceHasPaddled = false;
+            _practiceHasGoodPaddle = false;
             System.Array.Clear(_standingDisplay, 0, _standingDisplay.Length);
             ApplyInputHints(RaceState.Countdown);
         }
@@ -198,7 +207,8 @@ namespace OmTouk.Gameplay
         public void UpdateStandingsDisplay(RaceState state, System.Collections.Generic.IReadOnlyList<RacerProgress> standings, float totalMeters)
         {
             if (!HasGameplayHud) return;
-            bool visible = (state == RaceState.Racing || state == RaceState.Paused) && standings != null;
+            bool visible = (state == RaceState.Racing || state == RaceState.Paused) && standings != null
+                && (raceManager == null || !raceManager.IsPracticeMode);
             standingsPanelRoot.SetActive(visible);
             if (!visible) return;
 
@@ -318,6 +328,25 @@ namespace OmTouk.Gameplay
             HudLabel("GoodLegend", box, "GOOD", 14, HudGold, 24f, 62f, 106f, 20f);
             HudLabel("PerfectLegend", box, "PERFECT", 14, HudMint, 146f, 62f, 220f, 20f, TextAnchor.MiddleCenter);
             HudLabel("TimingGuide", box, "PADDLE AT CENTER", 13, HudMuted, 349f, 62f, 139f, 20f, TextAnchor.MiddleRight);
+            HudLabel("BoostLabel", box, "BOOST", 12, HudMuted, 24f, 84f, 55f, 16f);
+            var boostTrack = HudBlock("Boost Track", box, HudTrack, Vector2.up, Vector2.up,
+                new Vector2(82f, -91f), new Vector2(356f, 6f));
+            boostFillImage = CreateFillBar("Boost Fill", boostTrack, HudMint);
+            boostValueText = HudLabel("Boost Amount", box, "0%", 12, HudText, 451f, 82f, 45f, 18f, TextAnchor.MiddleRight);
+        }
+
+        void CreatePracticeGuide(RectTransform parent)
+        {
+            var anchor = new Vector2(.5f, 1f);
+            var box = HudPanel("Practice Guide", parent, anchor, anchor, new Vector2(0f, -164f),
+                new Vector2(610f, 94f), Color.white, FestivalMark.Shape.LacquerPlaque);
+            practiceGuideRoot = box.gameObject;
+            HudLabel("Practice Guide Title", box, "PRACTICE", 14, HudGold, 24f, 8f, 180f, 20f);
+            practiceGuideText = HudLabel("Practice Guide Text", box, "", 16, HudText, 24f, 29f, 560f, 54f);
+            practiceGuideText.fontStyle = FontStyle.Normal;
+            practiceGuideText.horizontalOverflow = HorizontalWrapMode.Wrap;
+            practiceGuideText.verticalOverflow = VerticalWrapMode.Overflow;
+            practiceGuideRoot.SetActive(false);
         }
 
         public void UpdateBoatTelemetry()
@@ -343,6 +372,11 @@ namespace OmTouk.Gameplay
                 speedMaxText.text = $"MAX {maxSpeed * .1f:F1}";
             }
             speedFillImage.fillAmount = Mathf.Clamp01(hud.NormalizedSpeed);
+            float boostRatio = playerBoat.MaxSpeed > 0.01f
+                ? Mathf.Clamp01(playerBoat.CurrentBoost / (playerBoat.MaxSpeed * 0.65f))
+                : 0f;
+            boostFillImage.fillAmount = boostRatio;
+            boostValueText.text = $"{Mathf.RoundToInt(boostRatio * 100f)}%";
             float span = Mathf.Max(1f, beatTrackRect.rect.width * .5f - 8f);
             if (_zonesBoat != playerBoat)
             {
@@ -433,6 +467,63 @@ namespace OmTouk.Gameplay
                 binding.resizeTextMinSize = 11;
                 binding.resizeTextMaxSize = 16;
                 binding.horizontalOverflow = HorizontalWrapMode.Wrap;
+            }
+        }
+
+        bool _practiceHasSteered;
+        bool _practiceHasPaddled;
+        bool _practiceHasGoodPaddle;
+
+        internal void ResetPracticeGuide()
+        {
+            _practiceHasSteered = false;
+            _practiceHasPaddled = false;
+            _practiceHasGoodPaddle = false;
+            _shownBestTime = -1f;
+            if (practiceGuideRoot != null) practiceGuideRoot.SetActive(false);
+        }
+
+        void UpdatePracticeGuide()
+        {
+            if (practiceGuideRoot == null) return;
+            bool active = raceManager != null && raceManager.IsPracticeMode
+                && (raceManager.CurrentState == RaceState.Countdown || raceManager.CurrentState == RaceState.Racing);
+            practiceGuideRoot.SetActive(active);
+            if (!active) return;
+
+            if (raceManager.CurrentState == RaceState.Racing && playerBoat != null
+                && Mathf.Abs(playerBoat.SteerInput) > 0.15f)
+            {
+                _practiceHasSteered = true;
+            }
+
+            if (!_practiceHasSteered)
+            {
+                practiceGuideText.text = "STEER: Hold A/D or use the left stick. Try both directions, then straighten the boat.";
+            }
+            else if (!_practiceHasPaddled)
+            {
+                practiceGuideText.text = "PADDLE: Press Space (gamepad South) as the timing marker crosses the center. The beat keeps cycling.";
+            }
+            else if (!_practiceHasGoodPaddle)
+            {
+                practiceGuideText.text = "FEEDBACK: Read PERFECT / GOOD / MISS above the beat. Aim for the center to build a combo and paddle boost.";
+            }
+            else if (raceManager.DistanceCoveredMeters < raceManager.PracticeObstacleDistanceMeters - 75f)
+            {
+                practiceGuideText.text = "BOOST: Accurate strokes build paddle boost; it fades while you coast. Keep a steady rhythm as you approach the log.";
+            }
+            else if (!raceManager.HasPassedPracticeObstacle)
+            {
+                practiceGuideText.text = "OBSTACLE: The floating log is ahead. Steer around either side, then steer back toward the river center. Press R to restart practice if needed.";
+            }
+            else if (raceManager.SteeredNearPracticeObstacle)
+            {
+                practiceGuideText.text = "NICE AVOIDANCE! Keep paddling to the finish. Press R to replay this practice route or Esc to pause and return to the Main Menu.";
+            }
+            else
+            {
+                practiceGuideText.text = "You passed the log. On another run, steer around it early. Keep paddling to the finish; R restarts practice.";
             }
         }
 

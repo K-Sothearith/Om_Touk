@@ -91,6 +91,7 @@ namespace OmTouk.Gameplay
             {
                 coinManager = FindFirstObjectByType<CoinManager>();
             }
+            if (coinManager != null && coinManager.IsPracticeMode) return false;
 
             Player_controller hitBoat = other.GetComponentInParent<Player_controller>();
             if (hitBoat == null) return false;
