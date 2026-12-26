@@ -20,7 +20,6 @@ namespace OmTouk.GameplayEditor
         const string ScenePath = "Assets/Scenes/OmTouk.unity";
         const string UiAssetFolder = "Assets/OmTouk/UI";
         const string FillSpritePath = UiAssetFolder + "/OmTouk_UiPanelFill.png";
-        const string BorderSpritePath = UiAssetFolder + "/OmTouk_UiPanelBorder.png";
         const string MaterialFolder = "Assets/OmTouk/Materials";
         const string FinishRedMatPath = MaterialFolder + "/OmTouk_FinishRed.mat";
         const string FinishGoldMatPath = MaterialFolder + "/OmTouk_FinishGold.mat";
@@ -51,14 +50,7 @@ namespace OmTouk.GameplayEditor
             RaceCountdownFinishUI raceUi = Object.FindFirstObjectByType<RaceCountdownFinishUI>();
             if (raceUi == null) return;
 
-            bool needsRefresh = raceUi.inputHintsRow == null
-                || raceUi.telemetryPanelRoot == null
-                || raceUi.coinPanelRoot == null
-                || raceUi.coinCountText == null
-                || raceUi.coinPanelRoot.transform.Find("CoinLabelText") == null
-                || raceUi.timerPanelRoot == null
-                || raceUi.progressPanelRoot == null
-                || raceUi.mainMenuPanelRoot == null
+            bool needsRefresh = raceUi.mainMenuPanelRoot == null
                 || raceUi.mainMenuPanelRoot.transform.Find("MainMenuCard") != null
                 || raceUi.mainMenuPanelRoot.transform.Find("MainMenuContent") == null
                 || raceUi.mainMenuPanelRoot.transform.Find("MainMenuContent/MainMenuDivider") == null
@@ -78,15 +70,13 @@ namespace OmTouk.GameplayEditor
 
             if (!needsRefresh) return;
 
-            Sprite fillSprite = AssetDatabase.LoadAssetAtPath<Sprite>(FillSpritePath) ?? CreateOrLoadUiSprite(FillSpritePath, true);
-            Sprite borderSprite = AssetDatabase.LoadAssetAtPath<Sprite>(BorderSpritePath) ?? CreateOrLoadUiSprite(BorderSpritePath, false);
+            Sprite fillSprite = AssetDatabase.LoadAssetAtPath<Sprite>(FillSpritePath) ?? CreateOrLoadUiSprite(FillSpritePath);
             RaceManager raceManager = Object.FindFirstObjectByType<RaceManager>();
             Player_controller playerBoat = FindPlayerBoat();
 
             raceUi.raceManager = raceManager;
             raceUi.playerBoat = playerBoat;
             raceUi.panelFillSprite = fillSprite;
-            raceUi.panelBorderSprite = borderSprite;
             raceUi.coinIconSprite = AssetDatabase.LoadAssetAtPath<Sprite>("Assets/OmTouk/UI/OmTouk_CoinIcon.png");
 
             RebuildUiOnComponent(raceUi, raceManager);
@@ -129,8 +119,7 @@ namespace OmTouk.GameplayEditor
         public static bool RefreshUiInOpenScene()
         {
             EnsureFolder(UiAssetFolder);
-            Sprite fillSprite = AssetDatabase.LoadAssetAtPath<Sprite>(FillSpritePath) ?? CreateOrLoadUiSprite(FillSpritePath, filled: true);
-            Sprite borderSprite = AssetDatabase.LoadAssetAtPath<Sprite>(BorderSpritePath) ?? CreateOrLoadUiSprite(BorderSpritePath, filled: false);
+            Sprite fillSprite = AssetDatabase.LoadAssetAtPath<Sprite>(FillSpritePath) ?? CreateOrLoadUiSprite(FillSpritePath);
 
             Scene scene = EditorSceneManager.OpenScene(ScenePath, OpenSceneMode.Single);
             if (!scene.IsValid())
@@ -153,7 +142,6 @@ namespace OmTouk.GameplayEditor
             raceUi.raceManager = raceManager;
             raceUi.playerBoat = playerBoat;
             raceUi.panelFillSprite = fillSprite;
-            raceUi.panelBorderSprite = borderSprite;
 
             RebuildUiOnComponent(raceUi, raceManager);
 
@@ -181,11 +169,10 @@ namespace OmTouk.GameplayEditor
             EnsureFolder(UiAssetFolder);
             EnsureFolder(MaterialFolder);
 
-            Sprite fillSprite = CreateOrLoadUiSprite(FillSpritePath, filled: true);
-            Sprite borderSprite = CreateOrLoadUiSprite(BorderSpritePath, filled: false);
-            if (fillSprite == null || borderSprite == null)
+            Sprite fillSprite = CreateOrLoadUiSprite(FillSpritePath);
+            if (fillSprite == null)
             {
-                Debug.LogError("[OmTouk] Failed to create UI sprites.");
+                Debug.LogError("[OmTouk] Failed to create the HUD bar sprite.");
                 return false;
             }
 
@@ -249,7 +236,6 @@ namespace OmTouk.GameplayEditor
             raceUi.raceManager = raceManager;
             raceUi.playerBoat = playerBoat;
             raceUi.panelFillSprite = fillSprite;
-            raceUi.panelBorderSprite = borderSprite;
             raceUi.coinIconSprite = AssetDatabase.LoadAssetAtPath<Sprite>("Assets/OmTouk/UI/OmTouk_CoinIcon.png");
 
             raceManager.playerBoat = playerBoat;
@@ -579,9 +565,9 @@ namespace OmTouk.GameplayEditor
             if (batch) EditorApplication.Exit(ok ? 0 : 1);
         }
 
-        static Sprite CreateOrLoadUiSprite(string assetPath, bool filled)
+        static Sprite CreateOrLoadUiSprite(string assetPath)
         {
-            Texture2D tex = RaceCountdownFinishUI.BuildRoundedRectTexture(64, 14, filled);
+            Texture2D tex = RaceCountdownFinishUI.BuildRoundedRectTexture(64, 14);
             File.WriteAllBytes(assetPath, tex.EncodeToPNG());
             Object.DestroyImmediate(tex);
 

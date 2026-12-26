@@ -7,11 +7,15 @@ namespace OmTouk.UI
     [AddComponentMenu("")]
     public sealed class FestivalMark : Image
     {
-        public enum Shape { Prow, Instrument, Paddle, Weave, Coin, Speed, FadeLeft, FadeRight, FadeDown }
+        public enum Shape
+        {
+            Instrument = 1, Paddle, Weave, Coin, Speed, FadeLeft, FadeRight,
+            CarvedButtonFace = 9, CarvedButtonTrim, StandingsScroll = 12, TimerScroll, LacquerPlaque, DragonRhythm
+        }
 
-        static readonly Sprite[] Sprites = new Sprite[(int)Shape.FadeDown + 1];
+        static readonly Sprite[] Sprites = new Sprite[(int)Shape.DragonRhythm + 1];
 
-        [SerializeField] Shape design;
+        [SerializeField] Shape design = Shape.Instrument;
 
         protected override void OnEnable()
         {
@@ -19,11 +23,18 @@ namespace OmTouk.UI
             SetDesign(design);
         }
 
+        internal Shape Design => design;
+
         internal void SetDesign(Shape shape)
         {
             design = shape;
             int index = (int)shape;
-            if (Sprites[index] == null) Sprites[index] = MakeSprite(shape);
+            if (Sprites[index] == null)
+            {
+                Sprites[index] = shape >= Shape.CarvedButtonFace
+                    ? Resources.Load<Sprite>($"KhmerUi/{shape}")
+                    : MakeSprite(shape);
+            }
             sprite = Sprites[index];
             type = Type.Simple;
         }
@@ -46,7 +57,7 @@ namespace OmTouk.UI
                 float alpha;
                 if (design >= Shape.FadeLeft)
                 {
-                    float t = design == Shape.FadeLeft ? 1f - u : design == Shape.FadeRight ? u : v;
+                    float t = design == Shape.FadeLeft ? 1f - u : u;
                     alpha = t * t * (3f - 2f * t);
                 }
                 else
@@ -71,9 +82,6 @@ namespace OmTouk.UI
         {
             switch (design)
             {
-                case Shape.Prow:
-                    float left = y < .29f ? .028f * (1f - y / .29f) : .05f * (y - .29f) / .71f;
-                    return x >= left && x <= .86f + .14f * y ? 1 : 0;
                 case Shape.Instrument:
                     return x >= .014f + .019f * y && x <= .963f + .037f * y ? 1 : 0;
                 case Shape.Paddle:

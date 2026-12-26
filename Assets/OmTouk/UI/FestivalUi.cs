@@ -10,22 +10,17 @@ namespace OmTouk.UI
         public static readonly Color MutedIvory = new Color32(213, 198, 176, 255);
         public static readonly Color Gold = new Color32(243, 197, 111, 255);
         public static readonly Color GoldEdge = new Color32(164, 119, 64, 255);
-        public static readonly Color Focus = new Color32(255, 224, 148, 255);
+        public static readonly Color HeritageRed = new Color32(131, 42, 37, 255);
         public static readonly Color DarkWood = new Color32(39, 27, 24, 255);
         public static readonly Color WoodInset = new Color32(61, 42, 34, 255);
         public static readonly Color Track = new Color32(13, 26, 26, 255);
-        public static readonly Color River = new Color32(23, 47, 46, 255);
-        public static readonly Color RiverInset = new Color32(33, 62, 59, 255);
-        public static readonly Color RiverPressed = new Color32(56, 78, 62, 255);
         public static readonly Color PlayerRow = new Color32(70, 60, 37, 255);
         public static readonly Color Success = new Color32(146, 228, 186, 255);
         public static readonly Color Warning = new Color32(255, 162, 148, 255);
 
-        public const int Caption = 15;
-        public const int Body = 19;
-        public const int Action = 21;
-        public const int Heading = 48;
-        public const int Display = 76;
+        public static readonly Color CarvedWood = new Color32(69, 51, 22, 255);
+
+        public static readonly Vector2 CarvedButtonSize = new Vector2(318f, 56f) * 1.3f;
 
         public static FestivalMark Mark(RectTransform parent, string name, FestivalMark.Shape shape, Color tint)
         {
@@ -55,32 +50,31 @@ namespace OmTouk.UI
             if (!root.TryGetComponent<FestivalReveal>(out _)) root.AddComponent<FestivalReveal>();
         }
 
-        public static void StyleButton(Button button, bool primary)
+        public static void StyleButton(Button button)
         {
             var rect = (RectTransform)button.transform;
             var hitArea = button.GetComponent<Image>();
+            hitArea.sprite = null;
             hitArea.color = Color.clear;
             hitArea.raycastTarget = true;
 
             Transform border = rect.Find("Border");
             if (border != null) border.gameObject.SetActive(false);
 
-            var face = Mark(rect, "Longboat silhouette", FestivalMark.Shape.Prow, Color.white);
+            var face = Mark(rect, "Longboat silhouette", FestivalMark.Shape.CarvedButtonFace, Color.white);
             Stretch(face.rectTransform);
             face.rectTransform.SetAsFirstSibling();
             button.targetGraphic = face;
 
-            var paddle = Mark(rect, "FocusBar", FestivalMark.Shape.Paddle, Focus);
-            paddle.rectTransform.anchorMin = paddle.rectTransform.anchorMax = new Vector2(0f, .5f);
-            paddle.rectTransform.sizeDelta = new Vector2(22f, 21f);
-            paddle.rectTransform.anchoredPosition = new Vector2(29f, 0f);
-            paddle.gameObject.SetActive(false);
+            var trim = Mark(rect, "Carved trim", FestivalMark.Shape.CarvedButtonTrim, Color.white);
+            Stretch(trim.rectTransform);
+            trim.rectTransform.SetSiblingIndex(1);
 
             ColorBlock states = button.colors;
-            states.normalColor = primary ? new Color32(131, 42, 37, 255) : new Color32(39, 27, 24, 82);
-            states.highlightedColor = primary ? new Color32(157, 56, 46, 255) : new Color32(87, 57, 42, 235);
-            states.selectedColor = primary ? new Color32(147, 49, 39, 255) : new Color32(77, 52, 39, 242);
-            states.pressedColor = primary ? new Color32(102, 32, 29, 255) : DarkWood;
+            states.normalColor = CarvedWood;
+            states.highlightedColor = new Color32(104, 73, 29, 255);
+            states.selectedColor = new Color32(89, 64, 26, 255);
+            states.pressedColor = DarkWood;
             states.disabledColor = new Color32(57, 51, 48, 225);
             states.colorMultiplier = 1f;
             states.fadeDuration = 0.14f;

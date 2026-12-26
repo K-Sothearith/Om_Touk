@@ -25,19 +25,21 @@ namespace OmTouk.Gameplay
             StylePauseMenu();
             StyleFinishPanel();
 
-            foreach (Button button in new[]
+            foreach (var (button, caption) in new[]
             {
-                playButton, practiceButton, quitButton, resumeButton, pauseRestartButton,
-                pausePracticeButton, pauseMainMenuButton, restartButton, finishMainMenuButton
+                (playButton, "Play"), (practiceButton, "Practice"), (quitButton, "Quit"),
+                (resumeButton, "Resume Race"), (pauseRestartButton, "Restart Race"),
+                (pausePracticeButton, "Practice"), (pauseMainMenuButton, "Main Menu"),
+                (restartButton, "Restart Race"), (finishMainMenuButton, "Main Menu")
             })
             {
                 if (button == null) continue;
-                DisableGlass(button.transform);
-                FestivalUi.StyleButton(button, button == playButton || button == resumeButton || button == restartButton);
+                FestivalUi.StyleButton(button);
                 Text label = button.GetComponentInChildren<Text>(true);
-                label.alignment = TextAnchor.MiddleLeft;
-                label.rectTransform.offsetMin = new Vector2(53f, 0f);
-                label.rectTransform.offsetMax = new Vector2(-34f, 0f);
+                label.text = caption;
+                label.alignment = TextAnchor.MiddleCenter;
+                label.rectTransform.offsetMin = new Vector2(62f, 0f);
+                label.rectTransform.offsetMax = new Vector2(-62f, 0f);
                 FestivalUi.StyleLabel(label, 24, FestivalUi.Ivory, FontStyle.Bold);
             }
         }
@@ -54,15 +56,16 @@ namespace OmTouk.Gameplay
             var weave = FestivalUi.Mark(content, "Woven trim", FestivalMark.Shape.Weave, FestivalUi.Gold);
             Place(weave.rectTransform, 0f, 20f, 106f, 16f);
             AddLabel(content, "FestivalName", "BON OM TOUK", 23, FestivalUi.Gold, 0f, 52f, 440f, 34f);
-            Restyle(content, "MainMenuTitleText", "OM TOUK", 144, FestivalUi.Ivory,
-                -5f, 81f, 590f, 156f, festivalDisplayFont);
-            Restyle(content, "MainMenuSubtitleText", "Khmer longboat racing", 26, FestivalUi.Ivory,
+            Restyle(content, "MainMenuTitleText", "OM TOUK", 123, FestivalUi.Ivory,
+                -4f, 81f, 665f, 156f);
+            content.Find("MainMenuTitleText").GetComponent<Text>().font = GetFont();
+            Restyle(content, "MainMenuSubtitleText", "Khmer longboat racing", 24, FestivalUi.Ivory,
                 0f, 246f, 540f, 38f);
             PlaceRule(content, "MainMenuDivider", 0f, 305f, 396f);
 
-            Place((RectTransform)playButton.transform, 0f, 346f, 360f, 58f);
-            Place((RectTransform)practiceButton.transform, 0f, 418f, 278f, 49f);
-            Place((RectTransform)quitButton.transform, 0f, 476f, 248f, 49f);
+            PlaceCarvedButton(playButton, 24f, 334f);
+            PlaceCarvedButton(practiceButton, 24f, 417f);
+            PlaceCarvedButton(quitButton, 24f, 500f);
         }
 
         void StylePauseMenu()
@@ -80,10 +83,10 @@ namespace OmTouk.Gameplay
                 -3f, 54f, 500f, 106f, festivalDisplayFont);
             Restyle(content, "PauseStatusText", null, 19, FestivalUi.MutedIvory, 0f, 176f, 500f, 32f);
             PlaceRule(content, "PauseDivider", 0f, 222f, 425f);
-            Place((RectTransform)resumeButton.transform, 0f, 255f, 362f, 58f);
-            Place((RectTransform)pauseRestartButton.transform, 0f, 332f, 330f, 48f);
-            Place((RectTransform)pausePracticeButton.transform, 0f, 391f, 298f, 48f);
-            Place((RectTransform)pauseMainMenuButton.transform, 0f, 450f, 266f, 48f);
+            PlaceCarvedButton(resumeButton, 0f, 247f);
+            PlaceCarvedButton(pauseRestartButton, 0f, 330f);
+            PlaceCarvedButton(pausePracticeButton, 0f, 413f);
+            PlaceCarvedButton(pauseMainMenuButton, 0f, 496f);
         }
 
         void StyleFinishPanel()
@@ -126,8 +129,9 @@ namespace OmTouk.Gameplay
             }
 
             PlaceFinishResults(content.Find("RaceResults"));
-            Place((RectTransform)restartButton.transform, 600f, 563f, 323f, 58f);
-            Place((RectTransform)finishMainMenuButton.transform, 945f, 563f, 315f, 58f);
+            float rightButtonLeft = content.rect.width - FestivalUi.CarvedButtonSize.x;
+            PlaceCarvedButton(restartButton, rightButtonLeft - FestivalUi.CarvedButtonSize.x - 20f, 563f);
+            PlaceCarvedButton(finishMainMenuButton, rightButtonLeft, 563f);
         }
 
         void PlaceFinishResults(Transform panel)
@@ -190,19 +194,14 @@ namespace OmTouk.Gameplay
 
         static void ClearSurface(Transform surface)
         {
-            DisableGlass(surface);
             if (surface.TryGetComponent(out Image fill))
             {
+                fill.sprite = null;
                 fill.color = Color.clear;
                 fill.raycastTarget = false;
             }
             var border = surface.Find("Border");
             if (border != null) border.gameObject.SetActive(false);
-        }
-
-        static void DisableGlass(Transform surface)
-        {
-            if (surface.TryGetComponent(out HudGlassGradient glass)) glass.enabled = false;
         }
 
         static Text AddLabel(RectTransform parent, string name, string text, int size, Color color,
@@ -233,6 +232,9 @@ namespace OmTouk.Gameplay
             Place(rule.rectTransform, left, top, width, 2f);
             rule.color = FestivalUi.GoldEdge;
         }
+
+        static void PlaceCarvedButton(Button button, float left, float top) =>
+            Place((RectTransform)button.transform, left, top, FestivalUi.CarvedButtonSize.x, FestivalUi.CarvedButtonSize.y);
 
         static void Place(RectTransform rect, float left, float top, float width, float height) =>
             SetFrame(rect, Vector2.up, Vector2.up, new Vector2(left, -top), new Vector2(width, height));

@@ -149,21 +149,19 @@ namespace OmTouk.GameplayEditor
                 esModule != null && esModule.actionsAsset != null ? "actions assigned" : "missing module or actions");
 
             var finishTrigger = finishLine.GetComponent<BoxCollider>();
-            Check("Saved race and HUD references are complete",
+            Check("Saved race and menu references are complete",
                 raceManager.playerBoat == boat && raceManager.followCamera == cam &&
                 raceManager.finishLine == finishLine && raceManager.raceUi == raceUi && raceManager.riverEnvironment == env &&
                 finishLine.raceManager == raceManager && finishLine.targetBoat == boat &&
                 finishTrigger != null && finishTrigger.enabled && finishTrigger.isTrigger &&
                 raceUi.raceManager == raceManager && raceUi.playerBoat == boat &&
-                raceUi.countdownNumberText != null && raceUi.timerClockText != null &&
-                raceUi.progressPercentText != null && raceUi.speedValueText != null &&
                 raceUi.finishTimeValueText != null && raceUi.pausePanelRoot != null && raceUi.mainMenuPanelRoot != null &&
-                raceUi.timerPanelRoot != null && !raceManager.autoStartOnPlay &&
+                !raceManager.autoStartOnPlay &&
                 raceUi.PlayButton != null && raceUi.PracticeButton != null && raceUi.QuitButton != null &&
                 raceUi.RestartButton != null && raceUi.FinishMainMenuButton != null &&
                 raceUi.ResumeButton != null && raceUi.pauseRestartButton != null &&
                 raceUi.PausePracticeButton != null && raceUi.PauseMainMenuButton != null,
-                "manager, boat, camera, spline, finish trigger, HUD, main menu and buttons");
+                "manager, boat, camera, spline, finish trigger, menus and buttons");
             int canvasCount = UnityEngine.Object.FindObjectsByType<Canvas>(FindObjectsInactive.Include, FindObjectsSortMode.None).Length;
             SerializedProperty debugHud = new SerializedObject(boat).FindProperty("showDebugHud");
             Check("Unified HUD is the only gameplay canvas",
@@ -297,6 +295,11 @@ namespace OmTouk.GameplayEditor
                 Finish();
                 yield break;
             }
+
+            Check("Gameplay HUD references are complete after startup",
+                ui.HasGameplayHud && ui.countdownNumberText != null && ui.timerClockText != null &&
+                ui.progressPercentText != null && ui.speedValueText != null && ui.timerPanelRoot != null,
+                "countdown, timer, course progress and speed are initialized");
 
             _virtualPad = InputSystem.AddDevice<Gamepad>();
             int finishEvents = 0;
