@@ -224,6 +224,7 @@ namespace OmTouk.Gameplay
                 UpdateBoatTelemetry();
             }
 
+            UpdatePracticeGuide();
             if (raceManager != null && inputHintsRoot != null && inputHintsRoot.activeInHierarchy)
                 UpdateInputDisplay(raceManager.CurrentState);
             if (recoveryNotice != null && recoveryNotice.activeSelf && Time.unscaledTime >= _recoveryUntil)
@@ -277,7 +278,8 @@ namespace OmTouk.Gameplay
 
             if (timerTitleText != null)
             {
-                if (state == RaceState.Countdown) timerTitleText.text = "COUNTDOWN";
+                if (raceManager != null && raceManager.IsPracticeMode) timerTitleText.text = "PRACTICE";
+                else if (state == RaceState.Countdown) timerTitleText.text = "COUNTDOWN";
                 else if (state == RaceState.Racing) timerTitleText.text = "RACE TIME";
                 else if (state == RaceState.Paused) timerTitleText.text = "PAUSED";
                 else if (state == RaceState.Finished) timerTitleText.text = "FINAL TIME";
@@ -293,9 +295,11 @@ namespace OmTouk.Gameplay
             if (timerBestText != null && _shownBestTime != bestSeconds)
             {
                 _shownBestTime = bestSeconds;
-                timerBestText.text = bestSeconds > 0f
-                    ? "BEST  " + RaceManager.FormatRaceTime(bestSeconds)
-                    : "BEST  --:--.--";
+                timerBestText.text = raceManager != null && raceManager.IsPracticeMode
+                    ? "PRACTICE ONLY"
+                    : bestSeconds > 0f
+                        ? "BEST  " + RaceManager.FormatRaceTime(bestSeconds)
+                        : "BEST  --:--.--";
             }
         }
 
@@ -378,7 +382,8 @@ namespace OmTouk.Gameplay
             if (gameplayHudRoot != null) gameplayHudRoot.SetActive(visible);
             if (speedPanelRoot != null) speedPanelRoot.SetActive(visible);
             if (telemetryPanelRoot != null) telemetryPanelRoot.SetActive(visible);
-            if (coinPanelRoot != null) coinPanelRoot.SetActive(visible);
+            if (coinPanelRoot != null)
+                coinPanelRoot.SetActive(visible && (raceManager == null || !raceManager.IsPracticeMode));
             if (timerPanelRoot != null) timerPanelRoot.SetActive(visible);
             else if (timerClockText != null && timerClockText.transform.parent != null)
                 timerClockText.transform.parent.gameObject.SetActive(visible);
@@ -388,6 +393,7 @@ namespace OmTouk.Gameplay
             {
                 countdownRoot.SetActive(false);
             }
+            if (!visible && practiceGuideRoot != null) practiceGuideRoot.SetActive(false);
 
             if (inputHintsRoot != null)
             {
@@ -457,7 +463,7 @@ namespace OmTouk.Gameplay
             SetMenuGlassBlurActive(IsMainMenuVisible || IsFinishPanelVisible);
         }
 
-        public void ShowFinishPanel(float completionSeconds, float bestSeconds, bool isNewBest, int attemptNumber)
+        public void ShowFinishPanel(float completionSeconds, float bestSeconds, bool isNewBest, int attemptNumber, bool isPractice = false)
         {
             BuildUiIfNeeded();
             if (finishPanelRoot == null) return;
@@ -469,17 +475,19 @@ namespace OmTouk.Gameplay
             string actualText = RaceManager.FormatRaceTime(completionSeconds);
             string bestText = bestSeconds > 0f ? RaceManager.FormatRaceTime(bestSeconds) : actualText;
 
-            finishTitleText.text = "RACE COMPLETE";
-            finishTimeLabelText.text = "COMPLETION TIME";
+            finishTitleText.text = isPractice ? "PRACTICE COMPLETE" : "RACE COMPLETE";
+            finishTimeLabelText.text = isPractice ? "PRACTICE TIME" : "COMPLETION TIME";
             finishTimeValueText.text = actualText;
-            finishBestValueText.text = bestText;
-            finishAttemptText.text = "#" + Mathf.Max(1, attemptNumber);
-            restartButtonText.text = "Restart Race";
+            finishBestValueText.text = isPractice ? "NOT RECORDED" : bestText;
+            finishAttemptText.text = isPractice ? "NOT RECORDED" : "#" + Mathf.Max(1, attemptNumber);
+            Text bestLabel = finishBestValueText.transform.parent.Find("BestLabel")?.GetComponent<Text>();
+            if (bestLabel != null) bestLabel.text = isPractice ? "RACE RECORD" : "BEST:";
+            restartButtonText.text = isPractice ? "Restart Practice" : "Restart Race";
             UpdateFinishResults(raceManager?.GetStandings());
 
             if (finishRecordText != null)
             {
-                finishRecordText.gameObject.SetActive(isNewBest);
+                finishRecordText.gameObject.SetActive(!isPractice && isNewBest);
                 finishRecordText.text = attemptNumber <= 1 ? "FIRST TIME" : "NEW BEST!";
             }
 
@@ -517,10 +525,13 @@ namespace OmTouk.Gameplay
                     stripe.color = player ? FestivalUi.PlayerRow : ResultsRowTint;
             }
 
-            finishCoinsText.gameObject.SetActive(coinManager != null);
-            if (_finishCoinMark != null) _finishCoinMark.gameObject.SetActive(coinManager != null);
+            bool showCoins = coinManager != null && (raceManager == null || !raceManager.IsPracticeMode);
+            finishCoinsText.gameObject.SetActive(showCoins);
+            if (_finishCoinMark != null) _finishCoinMark.gameObject.SetActive(showCoins);
             if (coinManager != null)
-                finishCoinsText.text = $"COINS  {coinManager.CoinsCollected} / {coinManager.TotalCoins}";
+                finishCoinsText.text = showCoins
+                    ? $"COINS  {coinManager.CoinsCollected} / {coinManager.TotalCoins}"
+                    : string.Empty;
         }
 
         public void HideFinishPanel()
@@ -532,14 +543,17 @@ namespace OmTouk.Gameplay
 
         public void OnPlayButtonClicked()
         {
-            if (raceManager == null) raceManager = FindFirstObjectByType<RaceManager>();
-            raceManager?.StartRace();
+            GameplaySceneFlow.LoadRacing();
+        }
+
+        public void OnPracticeButtonClicked()
+        {
+            GameplaySceneFlow.LoadPractice();
         }
 
         public void OnMainMenuButtonClicked()
         {
-            if (raceManager == null) raceManager = FindFirstObjectByType<RaceManager>();
-            raceManager?.ReturnToMainMenu();
+            GameplaySceneFlow.LoadMainMenu();
         }
 
         public void OnQuitButtonClicked()
@@ -563,6 +577,11 @@ namespace OmTouk.Gameplay
         {
             if (raceManager == null) raceManager = FindFirstObjectByType<RaceManager>();
             raceManager?.ResumeRace();
+        }
+
+        public void OnPausePracticeButtonClicked()
+        {
+            GameplaySceneFlow.LoadPractice();
         }
 
         public void OnRestartButtonClicked()
@@ -709,6 +728,14 @@ namespace OmTouk.Gameplay
             _recentGrade = grade;
             _recentCombo = combo;
             _gradeTimer = 0.75f;
+            if (raceManager != null && raceManager.IsPracticeMode)
+            {
+                _practiceHasPaddled = true;
+                if (grade == PaddleGrade.Perfect || grade == PaddleGrade.Good)
+                {
+                    _practiceHasGoodPaddle = true;
+                }
+            }
         }
 
         void OnBoatReset()
@@ -722,9 +749,11 @@ namespace OmTouk.Gameplay
         void HookButtons()
         {
             BindRuntimeListener(playButton, OnPlayButtonClicked);
+            BindRuntimeListener(practiceButton, OnPracticeButtonClicked);
             BindRuntimeListener(quitButton, OnQuitButtonClicked);
             BindRuntimeListener(resumeButton, OnResumeButtonClicked);
             BindRuntimeListener(pauseRestartButton, OnRestartButtonClicked);
+            BindRuntimeListener(pausePracticeButton, OnPausePracticeButtonClicked);
             BindRuntimeListener(pauseMainMenuButton, OnMainMenuButtonClicked);
             BindRuntimeListener(restartButton, OnRestartButtonClicked);
             BindRuntimeListener(finishMainMenuButton, OnMainMenuButtonClicked);

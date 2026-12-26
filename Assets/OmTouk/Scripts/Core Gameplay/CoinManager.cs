@@ -18,6 +18,7 @@ namespace OmTouk.Gameplay
 
         public int CoinsCollected { get; private set; }
         public int TotalCoins => _coins.Count;
+        public bool IsPracticeMode => raceManager != null && raceManager.IsPracticeMode;
 
         public event Action<int, int> OnCoinsChanged;
 
@@ -86,6 +87,7 @@ namespace OmTouk.Gameplay
         public bool CollectCoin(CoinCollectible coin)
         {
             if (coin == null) return false;
+            if (IsPracticeMode) return false;
             if (_collectedCoins.Contains(coin)) return false;
 
             _collectedCoins.Add(coin);
