@@ -52,7 +52,11 @@ namespace OmTouk.Gameplay
             SetFrame(content, new Vector2(0f, .5f), new Vector2(0f, .5f),
                 new Vector2(152f, 34f), new Vector2(610f, 536f));
             HideLegacyBacking(content);
-            Backdrop(mainMenuPanelRoot, .03f, FestivalMark.Shape.FadeLeft, .96f, .63f);
+            var oldLeftShade = mainMenuPanelRoot.transform.Find("LeftHalfBackdrop");
+            if (oldLeftShade != null) oldLeftShade.gameObject.SetActive(false);
+            Backdrop(mainMenuPanelRoot, .03f, FestivalMark.Shape.FadeLeft, 1.0f, 1.0f);
+            var menuFade = mainMenuPanelRoot.transform.Find("Contrast gradient");
+            if (menuFade != null) menuFade.gameObject.SetActive(true);
             FestivalUi.AddReveal(content.gameObject);
 
             var weave = FestivalUi.Mark(content, "Woven trim", FestivalMark.Shape.Weave, FestivalUi.Gold);
