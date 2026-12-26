@@ -359,6 +359,9 @@ namespace OmTouk.GameplayEditor
                 && rm.Racers.Select(racer => racer.RacerId).Distinct().Count() == 4,
                 $"racers={rm.Racers.Count}");
 
+            var opponentStarts = rm.Racers.Where(racer => racer.Opponent != null)
+                .Select(racer => (Racer: racer, Start: racer.Boat.transform.position)).ToArray();
+
             // 1. Verify countdown locks boat
             Check("Countdown starts locked",
                 rm.CurrentState == RaceState.Countdown && !boat.ControlEnabled && ui.IsCountdownVisible && ui.IsGameplayHudVisible && !ui.IsMainMenuVisible && Mathf.Abs(rm.ElapsedTime) < 0.001f,
@@ -390,6 +393,20 @@ namespace OmTouk.GameplayEditor
             SplineContainer container = env.riverSpline;
             Spline spline = container.Splines[0];
             float splineLen = spline.GetLength();
+            RaceValidationRoute route = null;
+            try
+            {
+                route = new RaceValidationRoute(env, container, spline);
+            }
+            catch (InvalidOperationException error)
+            {
+                Check("Virtual gamepad route can reach the finish", false, error.Message);
+            }
+            if (route == null)
+            {
+                Finish();
+                yield break;
+            }
 
             int paddleEvents = 0;
             int perfectCount = 0;
@@ -480,17 +497,16 @@ namespace OmTouk.GameplayEditor
                         $"z={boat.transform.position.z:F1}, progress={rm.RaceProgress:P1}, state={rm.CurrentState}");
                 }
 
-                // Follow spline lookahead
+                // Aim down the planned route using the normal steering input.
                 Vector3 localBoat = container.transform.InverseTransformPoint(boat.transform.position);
                 SplineUtility.GetNearestPoint(spline, (float3)localBoat, out _, out float tNow, 12, 4);
                 float distNow = spline.ConvertIndexUnit(tNow, PathIndexUnit.Normalized, PathIndexUnit.Distance);
-                float lookDist = Mathf.Min(splineLen, distNow + 36f);
-                float tLook = spline.ConvertIndexUnit(lookDist, PathIndexUnit.Distance, PathIndexUnit.Normalized);
-                Vector3 targetWorld = container.transform.TransformPoint((Vector3)SplineUtility.EvaluatePosition(spline, tLook));
+                float lookDist = Mathf.Min(splineLen, distNow + 22f);
+                Vector3 targetWorld = route.Evaluate(lookDist);
                 Vector3 toTarget = targetWorld - boat.transform.position;
                 toTarget.y = 0f;
                 float signedAngle = Vector3.SignedAngle(boat.transform.forward, toTarget.normalized, Vector3.up);
-                float steer = Mathf.Clamp(signedAngle / 28f, -1f, 1f);
+                float steer = Mathf.Clamp((signedAngle - boat.CurrentYawRateDeg * .08f) / 22f, -1f, 1f);
 
                 // Beat-timed paddle input
                 bool inBeatWindow = boat.BeatPhase < 0.10f || boat.BeatPhase > 0.90f;
@@ -522,6 +538,11 @@ namespace OmTouk.GameplayEditor
             Check("Full course completed to FinishLine",
                 rm.CurrentState == RaceState.Finished && finishLine.HasTriggered && !boat.ControlEnabled && finishEvents == 1,
                 $"state={rm.CurrentState}, finishTriggered={finishLine.HasTriggered}, finishEvents={finishEvents}, simTime={rm.CompletionTime:F2}s, boatPos={boat.transform.position}");
+            int movingOpponents = opponentStarts.Count(entry =>
+                Vector3.Distance(entry.Racer.Boat.transform.position, entry.Start) > 100f);
+            Check("All three AI opponents drive beyond the starting area",
+                opponentStarts.Length == 3 && movingOpponents == 3,
+                $"opponents={opponentStarts.Length}, moved more than 100 m={movingOpponents}");
             Check("Active HUD reflects live timer, spline progress and boat speed",
                 activeHudMatchesRace, $"HUD matched the manager and controller at 15% progress={activeHudMatchesRace}");
 
