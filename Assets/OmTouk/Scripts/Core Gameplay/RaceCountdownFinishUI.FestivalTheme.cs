@@ -10,7 +10,41 @@ namespace OmTouk.Gameplay
         bool _festivalThemeApplied;
         Text _finishPlacement;
         FestivalMark _finishCoinMark;
+        PersonalRecordTexts _menuRecordValues;
+        PersonalRecordTexts _finishRecordValues;
+        RecentRunTexts[] _menuRecentRows;
+        RecentRunTexts[] _finishRecentCards;
+        Text _menuRecentEmptyText;
+        Text _finishRecentEmptyText;
+        const int VisibleRecentRunCount = 3;
         static readonly Color ResultsRowTint = new Color(0.24f, 0.165f, 0.133f, .23f);
+
+        struct PersonalRecordTexts
+        {
+            public Text bestTime;
+            public Text lastTime;
+            public Text lastPosition;
+            public Text racesCompleted;
+            public Text totalCoins;
+
+            public bool IsReady => bestTime != null && lastTime != null
+                && lastPosition != null && racesCompleted != null && totalCoins != null;
+        }
+
+        struct RecentRunTexts
+        {
+            public GameObject root;
+            public FestivalMark surface;
+            public Text runNumber;
+            public Text position;
+            public Text time;
+            public Text badge;
+            public Text coins;
+            public FestivalMark coinMark;
+
+            public bool IsReady => root != null && runNumber != null && position != null
+                && time != null && badge != null && coins != null;
+        }
 
         void ApplyFestivalTheme(Canvas canvas)
         {
@@ -66,6 +100,136 @@ namespace OmTouk.Gameplay
             PlaceCarvedButton(playButton, 24f, 334f);
             PlaceCarvedButton(practiceButton, 24f, 417f);
             PlaceCarvedButton(quitButton, 24f, 500f);
+
+            BuildMainMenuRecordsPlaque((RectTransform)mainMenuPanelRoot.transform);
+            UpdateMainMenuRecords(GetCurrentSavedProgress());
+        }
+
+        void BuildMainMenuRecordsPlaque(RectTransform overlayRoot)
+        {
+            if (overlayRoot == null) return;
+
+            var plaque = overlayRoot.Find("PersonalRecordsPlaque") as RectTransform;
+            if (plaque == null)
+            {
+                plaque = new GameObject("PersonalRecordsPlaque", typeof(RectTransform)).GetComponent<RectTransform>();
+                plaque.SetParent(overlayRoot, false);
+            }
+
+            SetFrame(plaque, Vector2.one, Vector2.one, new Vector2(-52f, -40f), new Vector2(456f, 320f));
+            var surface = FestivalUi.Mark(plaque, "Surface silhouette", FestivalMark.Shape.LacquerPlaque, Color.white);
+            FestivalUi.Stretch(surface.rectTransform);
+            surface.transform.SetAsFirstSibling();
+            FestivalUi.AddReveal(plaque.gameObject);
+
+            var weave = FestivalUi.Mark(plaque, "Woven trim", FestivalMark.Shape.Weave, FestivalUi.Gold);
+            Place(weave.rectTransform, 36f, 20f, 64f, 10f);
+            AddLabel(plaque, "RecordsHeading", "PERSONAL RECORDS", 15, FestivalUi.Gold, 110f, 14f, 310f, 22f);
+
+            var rule = plaque.Find("RecordsRule") as RectTransform;
+            if (rule == null)
+            {
+                rule = CreateSolidBox("RecordsRule", plaque, FestivalUi.GoldEdge,
+                    Vector2.up, Vector2.up, Vector2.up, Vector2.zero, Vector2.zero);
+            }
+            Place(rule, 36f, 42f, 384f, 1f);
+
+            var best = AddRecordRow(plaque, "BestTimeRow", "BEST TIME", 50f, FestivalUi.Gold, false);
+            var last = AddRecordRow(plaque, "LastTimeRow", "LAST TIME", 77f, FestivalUi.Ivory, false);
+            var pos = AddRecordRow(plaque, "LastPosRow", "LAST POSITION", 104f, FestivalUi.Ivory, false);
+            var races = AddRecordRow(plaque, "RacesRow", "RACES COMPLETED", 131f, FestivalUi.Ivory, false);
+            var coins = AddRecordRow(plaque, "TotalCoinsRow", "TOTAL COINS", 158f, FestivalUi.Gold, true);
+
+            _menuRecordValues = new PersonalRecordTexts
+            {
+                bestTime = best,
+                lastTime = last,
+                lastPosition = pos,
+                racesCompleted = races,
+                totalCoins = coins
+            };
+
+            var runsRule = plaque.Find("RecentRunsRule") as RectTransform;
+            if (runsRule == null)
+            {
+                runsRule = CreateSolidBox("RecentRunsRule", plaque, FestivalUi.GoldEdge,
+                    Vector2.up, Vector2.up, Vector2.up, Vector2.zero, Vector2.zero);
+            }
+            Place(runsRule, 36f, 190f, 384f, 1f);
+
+            AddLabel(plaque, "RecentRunsHeading", "RECENT RUNS", 13, FestivalUi.Gold, 36f, 197f, 200f, 20f);
+            _menuRecentEmptyText = AddLabel(plaque, "RecentRunsEmpty", "No run history saved yet", 13,
+                FestivalUi.MutedIvory, 36f, 224f, 384f, 24f);
+
+            _menuRecentRows = new RecentRunTexts[VisibleRecentRunCount];
+            for (int i = 0; i < VisibleRecentRunCount; i++)
+            {
+                _menuRecentRows[i] = BuildMenuRecentRunRow(plaque, $"RecentRunRow{i + 1}", 221f + i * 26f);
+            }
+        }
+
+        RecentRunTexts BuildMenuRecentRunRow(RectTransform parent, string name, float top)
+        {
+            var row = parent.Find(name) as RectTransform;
+            if (row == null)
+            {
+                row = new GameObject(name, typeof(RectTransform)).GetComponent<RectTransform>();
+                row.SetParent(parent, false);
+            }
+            Place(row, 36f, top, 384f, 24f);
+
+            Text num = AddLabel(row, "RunNum", "", 17, FestivalUi.Ivory, 0f, 0f, 52f, 24f, festivalDisplayFont);
+            Text pos = AddLabel(row, "Pos", "", 14, FestivalUi.MutedIvory, 56f, 0f, 52f, 24f);
+            Text time = AddLabel(row, "Time", "", 18, FestivalUi.Ivory, 114f, 0f, 118f, 24f, festivalDisplayFont);
+            Text badge = AddLabel(row, "Badge", "", 11, FestivalUi.Success, 236f, 0f, 58f, 24f);
+            var coinMark = FestivalUi.Mark(row, "CoinMark", FestivalMark.Shape.Coin, FestivalUi.Gold);
+            Place(coinMark.rectTransform, 314f, 5f, 14f, 14f);
+            Text coins = AddLabel(row, "Coins", "", 16, FestivalUi.Gold, 332f, 0f, 52f, 24f, festivalDisplayFont);
+            coins.alignment = TextAnchor.MiddleRight;
+
+            return new RecentRunTexts
+            {
+                root = row.gameObject,
+                runNumber = num,
+                position = pos,
+                time = time,
+                badge = badge,
+                coins = coins,
+                coinMark = coinMark
+            };
+        }
+
+        Text AddRecordRow(RectTransform parent, string name, string caption, float top, Color valueColor, bool showCoinMark)
+        {
+            var row = parent.Find(name) as RectTransform;
+            if (row == null)
+            {
+                row = new GameObject(name, typeof(RectTransform)).GetComponent<RectTransform>();
+                row.SetParent(parent, false);
+            }
+            Place(row, 36f, top, 384f, 24f);
+
+            float labelLeft = showCoinMark ? 24f : 0f;
+            if (showCoinMark)
+            {
+                var coinMark = FestivalUi.Mark(row, "CoinMark", FestivalMark.Shape.Coin, FestivalUi.Gold);
+                Place(coinMark.rectTransform, 0f, 4f, 16f, 16f);
+            }
+
+            AddLabel(row, "Label", caption, 13, FestivalUi.MutedIvory, labelLeft, 0f, 210f - labelLeft, 24f);
+            Text value = AddLabel(row, "Value", "—", 20, valueColor, 224f, 0f, 160f, 24f, festivalDisplayFont);
+            value.alignment = TextAnchor.MiddleRight;
+            return value;
+        }
+
+        internal void UpdateMainMenuRecords(CompetitiveProgressSnapshot snapshot)
+        {
+            if ((!_menuRecordValues.IsReady || !HasRecentRunSlots(_menuRecentRows)) && mainMenuPanelRoot != null)
+            {
+                BuildMainMenuRecordsPlaque((RectTransform)mainMenuPanelRoot.transform);
+            }
+            ApplyRecordsToTexts(_menuRecordValues, snapshot);
+            ApplyRecentRuns(_menuRecentRows, _menuRecentEmptyText, snapshot, includeCoinsWord: false, highlightLatest: false);
         }
 
         void StylePauseMenu()
@@ -93,7 +257,7 @@ namespace OmTouk.Gameplay
         {
             RectTransform content = finishCardRect;
             var center = new Vector2(.5f, .5f);
-            SetFrame(content, center, center, Vector2.zero, new Vector2(1280f, 665f));
+            SetFrame(content, center, center, Vector2.zero, new Vector2(1280f, 860f));
             HideLegacyBacking(content);
             Backdrop(finishPanelRoot, .89f, FestivalMark.Shape.FadeLeft, .25f, .70f);
             FestivalUi.AddReveal(content.gameObject);
@@ -132,6 +296,238 @@ namespace OmTouk.Gameplay
             float rightButtonLeft = content.rect.width - FestivalUi.CarvedButtonSize.x;
             PlaceCarvedButton(restartButton, rightButtonLeft - FestivalUi.CarvedButtonSize.x - 20f, 563f);
             PlaceCarvedButton(finishMainMenuButton, rightButtonLeft, 563f);
+
+            BuildFinishCareerStrip(content);
+            UpdateFinishRecords(GetCurrentSavedProgress());
+        }
+
+        void BuildFinishCareerStrip(RectTransform content)
+        {
+            if (content == null) return;
+
+            var rule = content.Find("CareerRecordsRule") as RectTransform;
+            if (rule == null)
+            {
+                rule = CreateSolidBox("CareerRecordsRule", content, FestivalUi.GoldEdge,
+                    Vector2.up, Vector2.up, Vector2.up, Vector2.zero, Vector2.zero);
+            }
+            Place(rule, 0f, 654f, 1280f, 1f);
+
+            var strip = content.Find("CareerRecordsStrip") as RectTransform;
+            if (strip == null)
+            {
+                strip = new GameObject("CareerRecordsStrip", typeof(RectTransform)).GetComponent<RectTransform>();
+                strip.SetParent(content, false);
+            }
+            Place(strip, 0f, 666f, 1280f, 66f);
+
+            var best = AddCareerColumn(strip, "BestTimeCol", "BEST TIME", 0f, 240f, FestivalUi.Gold, false);
+            var last = AddCareerColumn(strip, "LastTimeCol", "LAST TIME", 260f, 240f, FestivalUi.Ivory, false);
+            var pos = AddCareerColumn(strip, "LastPosCol", "LAST POSITION", 520f, 240f, FestivalUi.Ivory, false);
+            var races = AddCareerColumn(strip, "RacesCol", "RACES COMPLETED", 780f, 240f, FestivalUi.Ivory, false);
+            var coins = AddCareerColumn(strip, "TotalCoinsCol", "TOTAL COINS", 1040f, 240f, FestivalUi.Gold, true);
+
+            _finishRecordValues = new PersonalRecordTexts
+            {
+                bestTime = best,
+                lastTime = last,
+                lastPosition = pos,
+                racesCompleted = races,
+                totalCoins = coins
+            };
+
+            var runsRule = content.Find("RecentRunsRule") as RectTransform;
+            if (runsRule == null)
+            {
+                runsRule = CreateSolidBox("RecentRunsRule", content, FestivalUi.GoldEdge,
+                    Vector2.up, Vector2.up, Vector2.up, Vector2.zero, Vector2.zero);
+            }
+            Place(runsRule, 0f, 742f, 1280f, 1f);
+
+            AddLabel(content, "RecentRunsHeading", "RECENT RUNS", 13, FestivalUi.Gold, 0f, 751f, 360f, 22f);
+            _finishRecentEmptyText = AddLabel(content, "RecentRunsEmpty", "Future runs will appear here", 14,
+                FestivalUi.MutedIvory, 0f, 782f, 640f, 28f);
+
+            _finishRecentCards = new RecentRunTexts[VisibleRecentRunCount];
+            for (int i = 0; i < VisibleRecentRunCount; i++)
+            {
+                _finishRecentCards[i] = BuildFinishRecentRunCard(content, $"RecentRunCard{i + 1}", i * 434f, 779f, 412f, 72f);
+            }
+        }
+
+        RecentRunTexts BuildFinishRecentRunCard(RectTransform parent, string name, float left, float top, float width, float height)
+        {
+            var card = parent.Find(name) as RectTransform;
+            if (card == null)
+            {
+                card = new GameObject(name, typeof(RectTransform)).GetComponent<RectTransform>();
+                card.SetParent(parent, false);
+            }
+            Place(card, left, top, width, height);
+
+            var stripe = FestivalUi.Mark(card, "Card silhouette", FestivalMark.Shape.Instrument, ResultsRowTint);
+            FestivalUi.Stretch(stripe.rectTransform);
+            stripe.transform.SetAsFirstSibling();
+
+            Text num = AddLabel(card, "RunNum", "", 18, FestivalUi.Ivory, 18f, 8f, 58f, 22f, festivalDisplayFont);
+            Text pos = AddLabel(card, "Pos", "", 15, FestivalUi.MutedIvory, 78f, 8f, 72f, 22f);
+            Text badge = AddLabel(card, "Badge", "", 12, FestivalUi.Success, 294f, 8f, 96f, 22f);
+            badge.alignment = TextAnchor.MiddleRight;
+
+            Text time = AddLabel(card, "Time", "", 28, FestivalUi.Ivory, 18f, 30f, 210f, 34f, festivalDisplayFont);
+            var coinMark = FestivalUi.Mark(card, "CoinMark", FestivalMark.Shape.Coin, FestivalUi.Gold);
+            Place(coinMark.rectTransform, 266f, 40f, 16f, 16f);
+            Text coins = AddLabel(card, "Coins", "", 16, FestivalUi.Gold, 288f, 34f, 102f, 28f, festivalDisplayFont);
+            coins.alignment = TextAnchor.MiddleRight;
+
+            return new RecentRunTexts
+            {
+                root = card.gameObject,
+                surface = stripe,
+                runNumber = num,
+                position = pos,
+                time = time,
+                badge = badge,
+                coins = coins,
+                coinMark = coinMark
+            };
+        }
+
+        Text AddCareerColumn(RectTransform parent, string name, string caption, float left, float width, Color valueColor, bool showCoinMark)
+        {
+            var col = parent.Find(name) as RectTransform;
+            if (col == null)
+            {
+                col = new GameObject(name, typeof(RectTransform)).GetComponent<RectTransform>();
+                col.SetParent(parent, false);
+            }
+            Place(col, left, 0f, width, 66f);
+
+            float labelLeft = showCoinMark ? 24f : 0f;
+            if (showCoinMark)
+            {
+                var coinMark = FestivalUi.Mark(col, "CoinMark", FestivalMark.Shape.Coin, FestivalUi.Gold);
+                Place(coinMark.rectTransform, 0f, 5f, 16f, 16f);
+            }
+
+            AddLabel(col, "Label", caption, 13, FestivalUi.MutedIvory, labelLeft, 0f, width - labelLeft, 24f);
+            return AddLabel(col, "Value", "—", 30, valueColor, 0f, 24f, width, 40f, festivalDisplayFont);
+        }
+
+        void UpdateFinishRecords(CompetitiveProgressSnapshot snapshot)
+        {
+            if ((!_finishRecordValues.IsReady || !HasRecentRunSlots(_finishRecentCards)) && finishCardRect != null)
+            {
+                BuildFinishCareerStrip(finishCardRect);
+            }
+            ApplyRecordsToTexts(_finishRecordValues, snapshot);
+            ApplyRecentRuns(_finishRecentCards, _finishRecentEmptyText, snapshot, includeCoinsWord: true, highlightLatest: true);
+        }
+
+        static bool HasRecentRunSlots(RecentRunTexts[] slots)
+        {
+            if (slots == null || slots.Length != VisibleRecentRunCount) return false;
+            for (int i = 0; i < slots.Length; i++)
+            {
+                if (!slots[i].IsReady) return false;
+            }
+            return true;
+        }
+
+        static void ApplyRecentRuns(
+            RecentRunTexts[] slots,
+            Text emptyText,
+            CompetitiveProgressSnapshot snapshot,
+            bool includeCoinsWord,
+            bool highlightLatest)
+        {
+            if (slots == null) return;
+            var runs = snapshot.RecentRuns;
+            int count = runs != null ? runs.Count : 0;
+
+            if (emptyText != null)
+            {
+                bool showEmpty = count == 0;
+                emptyText.gameObject.SetActive(showEmpty);
+                if (showEmpty)
+                {
+                    emptyText.text = snapshot.RacesCompleted > 0
+                        ? "Previous runs saved totals only; new runs appear here"
+                        : "No completed runs yet";
+                }
+            }
+
+            for (int i = 0; i < slots.Length; i++)
+            {
+                RecentRunTexts slot = slots[i];
+                if (slot.root == null) continue;
+                bool visible = i < count && runs[i] != null;
+                slot.root.SetActive(visible);
+                if (!visible) continue;
+
+                SavedRaceRunRecord run = runs[i];
+                bool isCurrentBest = snapshot.HasBestTime
+                    && Mathf.Abs(run.completionTimeSeconds - snapshot.BestTimeSeconds) < 0.001f;
+
+                slot.runNumber.text = $"#{run.raceNumber}";
+                slot.runNumber.color = isCurrentBest ? FestivalUi.Gold : FestivalUi.Ivory;
+                slot.position.text = CompetitiveProgressSnapshot.FormatOrdinal(run.finishPosition);
+                slot.position.color = isCurrentBest ? FestivalUi.Gold : FestivalUi.MutedIvory;
+                slot.time.text = RaceManager.FormatRaceTime(run.completionTimeSeconds);
+                slot.time.color = isCurrentBest ? FestivalUi.Gold : FestivalUi.Ivory;
+                slot.coins.text = includeCoinsWord ? $"{run.coinsCollected} COINS" : run.coinsCollected.ToString();
+
+                if (isCurrentBest)
+                {
+                    slot.badge.gameObject.SetActive(true);
+                    slot.badge.text = "BEST";
+                    slot.badge.color = FestivalUi.Success;
+                }
+                else if (run.wasNewBest)
+                {
+                    slot.badge.gameObject.SetActive(true);
+                    slot.badge.text = "OLD BEST";
+                    slot.badge.color = FestivalUi.MutedIvory;
+                }
+                else
+                {
+                    slot.badge.gameObject.SetActive(false);
+                    slot.badge.text = string.Empty;
+                }
+
+                if (slot.surface != null)
+                {
+                    slot.surface.color = highlightLatest && i == 0 ? FestivalUi.PlayerRow : ResultsRowTint;
+                }
+            }
+        }
+
+        static void ApplyRecordsToTexts(PersonalRecordTexts texts, CompetitiveProgressSnapshot snapshot)
+        {
+            if (!texts.IsReady) return;
+            texts.bestTime.text = snapshot.FormatBestTime();
+            texts.lastTime.text = snapshot.FormatLastRaceTime();
+            texts.lastPosition.text = snapshot.FormatLastPosition();
+            texts.racesCompleted.text = snapshot.RacesCompleted.ToString();
+            texts.totalCoins.text = snapshot.TotalCoins.ToString("N0");
+        }
+
+        static string FormatRecordsSummary(PersonalRecordTexts texts)
+        {
+            if (!texts.IsReady) return string.Empty;
+            return $"BEST={texts.bestTime.text} | LAST={texts.lastTime.text} | POS={texts.lastPosition.text} | RACES={texts.racesCompleted.text} | COINS={texts.totalCoins.text}";
+        }
+
+        static string FormatRecentRunsSummary(RecentRunTexts[] slots)
+        {
+            if (slots == null || slots.Length == 0) return string.Empty;
+            var parts = new System.Collections.Generic.List<string>(slots.Length);
+            for (int i = 0; i < slots.Length; i++)
+            {
+                if (!slots[i].IsReady || !slots[i].root.activeSelf) continue;
+                parts.Add($"{slots[i].runNumber.text}:{slots[i].time.text}:{slots[i].position.text}:{slots[i].coins.text}");
+            }
+            return string.Join(" | ", parts);
         }
 
         void PlaceFinishResults(Transform panel)

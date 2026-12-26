@@ -288,6 +288,7 @@ namespace OmTouk.GameplayEditor
             FinishLine finishLine = FindFirstObjectByType<FinishLine>();
             RaceCountdownFinishUI ui = FindFirstObjectByType<RaceCountdownFinishUI>();
             RiverEnvironment env = FindFirstObjectByType<RiverEnvironment>();
+            CoinManager coinManager = FindFirstObjectByType<CoinManager>();
 
             if (rm == null || boat == null || cam == null || finishLine == null || ui == null || env == null)
             {
@@ -295,6 +296,21 @@ namespace OmTouk.GameplayEditor
                 Finish();
                 yield break;
             }
+
+            var testStorage = new InMemoryProgressStorage();
+            var testProgress = new CompetitiveProgressService(testStorage);
+            rm.ConfigureProgressService(testProgress);
+
+            Check("First launch displays default records and no invalid best time",
+                !rm.SavedProgress.HasBestTime
+                && rm.SavedProgress.RacesCompleted == 0
+                && rm.SavedProgress.TotalCoins == 0
+                && ui.MainMenuRecordsSummaryText.Contains("BEST=--:--.--")
+                && ui.MainMenuRecordsSummaryText.Contains("LAST=--:--.--")
+                && ui.MainMenuRecordsSummaryText.Contains("POS=—")
+                && ui.MainMenuRecordsSummaryText.Contains("RACES=0")
+                && ui.MainMenuRecordsSummaryText.Contains("COINS=0"),
+                ui.MainMenuRecordsSummaryText);
 
             Check("Gameplay HUD references are complete after startup",
                 ui.HasGameplayHud && ui.countdownNumberText != null && ui.timerClockText != null &&
@@ -546,12 +562,34 @@ namespace OmTouk.GameplayEditor
             Check("Active HUD reflects live timer, spline progress and boat speed",
                 activeHudMatchesRace, $"HUD matched the manager and controller at 15% progress={activeHudMatchesRace}");
 
+            int expectedCoinsAfterLap = coinManager != null ? Mathf.Max(0, coinManager.CoinsCollected) : 0;
+            CompetitiveProgressSnapshot afterFirstFinish = rm.SavedProgress;
             Check("HUD Finish Panel shows completion time and progress 100%",
                 ui.IsFinishPanelVisible
                 && ui.FinishCompletionTimeText == RaceManager.FormatRaceTime(rm.CompletionTime)
+                && ui.FinishBestTimeText == RaceManager.FormatRaceTime(rm.CompletionTime)
+                && ui.FinishRecordBadgeText == "FIRST TIME"
                 && Mathf.Abs(rm.RaceProgress - 1f) < 0.001f
                 && ui.ProgressDisplayText == "100%",
-                $"finishTime='{ui.FinishCompletionTimeText}', progress='{ui.ProgressDisplayText}'");
+                $"finishTime='{ui.FinishCompletionTimeText}', best='{ui.FinishBestTimeText}', badge='{ui.FinishRecordBadgeText}', progress='{ui.ProgressDisplayText}'");
+
+            rm.CompleteRace();
+            ui.ShowFinishPanel(rm.CompletionTime, rm.BestTime, true, rm.AttemptNumber, true, true);
+            CompetitiveProgressSnapshot afterDuplicateFinish = rm.SavedProgress;
+            Check("Valid completion persists progress once and ignores repeated finish callbacks",
+                afterFirstFinish.HasBestTime
+                && Mathf.Abs(afterFirstFinish.BestTimeSeconds - rm.CompletionTime) < 0.001f
+                && Mathf.Abs(afterFirstFinish.LastRaceTimeSeconds - rm.CompletionTime) < 0.001f
+                && afterFirstFinish.LastPosition >= 1
+                && afterFirstFinish.RacesCompleted == 1
+                && afterFirstFinish.TotalCoins == expectedCoinsAfterLap
+                && afterFirstFinish.RecentRuns.Count == 1
+                && afterDuplicateFinish.RacesCompleted == 1
+                && afterDuplicateFinish.TotalCoins == expectedCoinsAfterLap
+                && afterDuplicateFinish.RecentRuns.Count == 1
+                && finishEvents == 1
+                && ui.FinishRecordsSummaryText.Contains($"RACES=1"),
+                $"summary='{ui.FinishRecordsSummaryText}', coins={afterDuplicateFinish.TotalCoins}/{expectedCoinsAfterLap}, finishEvents={finishEvents}");
 
             float meanSpeed = cruiseSamplesCount > 0 ? cruiseSamplesSum / cruiseSamplesCount : 0f;
             Check("High-speed gameplay & rhythmic paddling active",
