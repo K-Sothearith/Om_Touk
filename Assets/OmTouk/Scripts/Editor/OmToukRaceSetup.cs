@@ -393,6 +393,15 @@ namespace OmTouk.GameplayEditor
             if (mr != null && mat != null) mr.sharedMaterial = mat;
         }
 
+        static bool HasEnabledBuildScene(string path)
+        {
+            foreach (EditorBuildSettingsScene scene in EditorBuildSettings.scenes)
+            {
+                if (scene.enabled && scene.path == path) return true;
+            }
+            return false;
+        }
+
         static void RunVerification(bool batch)
         {
             var sb = new StringBuilder();
@@ -453,7 +462,7 @@ namespace OmTouk.GameplayEditor
                 raceManager.CourseLengthMeters > 6500f && raceManager.CourseLengthMeters < 6600f,
                 $"courseLength={raceManager.CourseLengthMeters:F2} m");
 
-            // 0. Main menu and Practice placeholder
+            // 0. Main menu links to the registered gameplay scenes.
             Check("Main menu configured as default entry (autoStartOnPlay=false)",
                 !raceManager.autoStartOnPlay
                 && raceUi.mainMenuPanelRoot != null
@@ -465,6 +474,12 @@ namespace OmTouk.GameplayEditor
                 && raceUi.FinishMainMenuButton != null,
                 $"autoStart={raceManager.autoStartOnPlay}, mainMenu={raceUi.mainMenuPanelRoot != null}");
 
+            bool racingSceneEnabled = HasEnabledBuildScene("Assets/Scenes/Racing.unity");
+            bool practiceSceneEnabled = HasEnabledBuildScene("Assets/Scenes/PracticeTutorial.unity");
+            Check("Play and Practice destinations are registered",
+                racingSceneEnabled && practiceSceneEnabled,
+                $"racing={racingSceneEnabled}, practice={practiceSceneEnabled}");
+
             raceManager.ReturnToMainMenu();
             bool mainMenuOk = raceManager.CurrentState == RaceState.PreRace
                 && raceUi.IsMainMenuVisible
@@ -472,10 +487,8 @@ namespace OmTouk.GameplayEditor
                 && !raceUi.IsFinishPanelVisible
                 && !raceUi.IsGameplayHudVisible
                 && !playerBoat.ControlEnabled;
-            raceUi.PracticeButton.onClick.Invoke();
-            Check("Main menu Practice button is unwired",
-                mainMenuOk && raceUi.IsMainMenuVisible && raceManager.CurrentState == RaceState.PreRace
-                && raceUi.PracticeButton.onClick.GetPersistentEventCount() == 0,
+            Check("Main menu remains ready for scene navigation",
+                mainMenuOk && raceUi.PracticeButton != null && racingSceneEnabled && practiceSceneEnabled,
                 $"state={raceManager.CurrentState}, menu={raceUi.IsMainMenuVisible}");
 
             // 1. Countdown matches state
@@ -511,7 +524,7 @@ namespace OmTouk.GameplayEditor
                 && raceManager.RaceProgress > 0.08f && raceManager.RaceProgress < 0.25f,
                 $"state={raceManager.CurrentState}, progress={raceManager.RaceProgress:P1}, covered={raceManager.DistanceCoveredMeters:F1}m");
 
-            // 3. Pause, Practice placeholder, and Resume timing check
+            // 3. Pause, registered Practice destination, and Resume timing check
             float timeBeforePause = raceManager.ElapsedTime;
             raceManager.PauseRace();
             raceManager.UpdateRaceStep(5.0f);
@@ -520,15 +533,13 @@ namespace OmTouk.GameplayEditor
                 && raceUi.IsPausePanelVisible
                 && Mathf.Abs(Time.timeScale) < 0.001f
                 && Mathf.Abs(raceManager.ElapsedTime - timeBeforePause) < 0.001f;
-            raceUi.PausePracticeButton.onClick.Invoke();
-            pausedOk &= raceUi.IsPausePanelVisible && raceManager.CurrentState == RaceState.Paused
-                && raceUi.PausePracticeButton.onClick.GetPersistentEventCount() == 0;
+            pausedOk &= raceUi.PausePracticeButton != null && practiceSceneEnabled;
             raceManager.ResumeRace();
             bool resumedOk = raceManager.CurrentState == RaceState.Racing
                 && playerBoat.ControlEnabled
                 && Mathf.Abs(Time.timeScale - 1f) < 0.001f
                 && !raceUi.IsPausePanelVisible;
-            Check("Pause, Practice placeholder and Resume preserve timing and controls",
+            Check("Pause, Practice destination and Resume preserve timing and controls",
                 pausedOk && resumedOk,
                 $"pausedOk={pausedOk}, resumedOk={resumedOk}, elapsed={raceManager.ElapsedTime:F2}");
 

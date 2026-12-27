@@ -42,6 +42,11 @@ namespace OmTouk.Gameplay
         [Min(1f)] public float countdownDuration = 3f;
         [Min(0.1f)] public float goDisplayDuration = 0.85f;
         public bool autoStartOnPlay = false;
+        public bool autoStartPracticeOnPlay = false;
+
+        [Header("Practice")]
+        [SerializeField, Min(100f)] float practiceRouteLengthMeters = 520f;
+        [SerializeField, Range(0.2f, 0.8f)] float practiceObstacleRouteFraction = 0.55f;
 
         float _countdownTimer;
         int _lastStep = -1;
@@ -52,6 +57,12 @@ namespace OmTouk.Gameplay
         CompetitiveProgressService _progressService;
         string _currentRunId = string.Empty;
         bool _resultCommittedForCurrentRace;
+        bool _hasOfficialFinishPose;
+        Vector3 _officialFinishPosition;
+        Quaternion _officialFinishRotation;
+        GameObject _practiceObstacle;
+        float _practiceObstacleDistanceMeters;
+        bool _practiceSteeredNearObstacle;
 
         bool _hasSplineMetrics;
         float _splineLength;
@@ -71,6 +82,10 @@ namespace OmTouk.Gameplay
         public float BestTime { get; private set; }
         public int AttemptNumber { get; private set; } = 1;
         public CompetitiveProgressSnapshot SavedProgress => EnsureProgressService().Snapshot;
+        public bool IsPracticeMode => CurrentMode == RaceMode.Practice;
+        public float PracticeObstacleDistanceMeters => _practiceObstacleDistanceMeters;
+        public bool HasPassedPracticeObstacle { get; private set; }
+        public bool SteeredNearPracticeObstacle => _practiceSteeredNearObstacle;
 
         public float CourseLengthMeters => _courseDistanceMeters;
         public float DistanceCoveredMeters { get; private set; }
@@ -88,6 +103,7 @@ namespace OmTouk.Gameplay
         void Awake()
         {
             FindMissingLinks();
+            CaptureOfficialFinishPose();
             CacheCourseSplineMetrics();
             SyncBestTimeFromStorage();
 
@@ -127,6 +143,7 @@ namespace OmTouk.Gameplay
         void OnDestroy()
         {
             Time.timeScale = 1f;
+            AudioListener.pause = false;
 
             if (playerBoat != null)
             {
@@ -139,7 +156,11 @@ namespace OmTouk.Gameplay
         {
             CacheCourseSplineMetrics();
 
-            if (autoStartOnPlay)
+            if (autoStartPracticeOnPlay)
+            {
+                StartPractice();
+            }
+            else if (autoStartOnPlay)
             {
                 StartRace();
             }
@@ -175,7 +196,37 @@ namespace OmTouk.Gameplay
 
         public void StartRace(RaceMode mode)
         {
+            if (mode == RaceMode.Practice)
+            {
+                StartPractice();
+                return;
+            }
+
+            DestroyPracticeObstacle();
+            RestoreOfficialFinishPose();
+            StartRaceSession(RaceMode.Competitive);
+        }
+
+        public void StartPractice()
+        {
+            RestoreOfficialFinishPose();
+            CacheCourseSplineMetrics();
+
+            if (!TryConfigurePracticeRoute() || !CreatePracticeObstacle())
+            {
+                DestroyPracticeObstacle();
+                RestoreOfficialFinishPose();
+                SetupReadyState();
+                return;
+            }
+
+            StartRaceSession(RaceMode.Practice);
+        }
+
+        void StartRaceSession(RaceMode mode)
+        {
             Time.timeScale = 1f;
+            AudioListener.pause = false;
             CurrentMode = mode;
             _currentRunId = mode == RaceMode.Competitive ? Guid.NewGuid().ToString("N") : string.Empty;
             _resultCommittedForCurrentRace = false;
@@ -195,6 +246,7 @@ namespace OmTouk.Gameplay
             _countdownTimer = countdownDuration;
             _lastStep = Mathf.Max(1, Mathf.CeilToInt(countdownDuration));
 
+            raceUi?.ResetPracticeGuide();
             SetState(RaceState.Countdown);
             raceUi?.HideAllOverlays();
             raceUi?.SetGameplayHudVisible(true);
@@ -242,6 +294,7 @@ namespace OmTouk.Gameplay
                 }
 
                 UpdateRaceProgress();
+                UpdatePracticeObstacleProgress();
                 OnTimerUpdated?.Invoke(ElapsedTime);
                 OnProgressUpdated?.Invoke(RaceProgress, DistanceCoveredMeters, _courseDistanceMeters);
                 RefreshUi();
@@ -253,6 +306,7 @@ namespace OmTouk.Gameplay
             if (CurrentState != RaceState.Racing) return;
 
             Time.timeScale = 0f;
+            AudioListener.pause = true;
             if (playerBoat != null)
             {
                 playerBoat.SetControlEnabled(false);
@@ -271,6 +325,7 @@ namespace OmTouk.Gameplay
             if (CurrentState != RaceState.Paused) return;
 
             Time.timeScale = 1f;
+            AudioListener.pause = false;
             raceUi?.HidePausePanel();
             SetState(RaceState.Racing);
 
@@ -286,15 +341,15 @@ namespace OmTouk.Gameplay
         {
             _lastResetFrame = Time.frameCount;
             AttemptNumber = 1;
-            CurrentMode = RaceMode.Competitive;
-            _currentRunId = string.Empty;
-            _resultCommittedForCurrentRace = false;
+            DestroyPracticeObstacle();
+            RestoreOfficialFinishPose();
             SetupReadyState();
         }
 
         public void QuitGame()
         {
             Time.timeScale = 1f;
+            AudioListener.pause = false;
 #if UNITY_EDITOR
             UnityEditor.EditorApplication.isPlaying = false;
 #else
@@ -323,6 +378,7 @@ namespace OmTouk.Gameplay
             finishLine?.MarkPlayerFinished();
 
             Time.timeScale = 1f;
+            AudioListener.pause = false;
             CompletionTime = racer.FinishTime;
             DistanceCoveredMeters = _courseDistanceMeters;
             RaceProgress = 1f;
@@ -366,8 +422,12 @@ namespace OmTouk.Gameplay
             OnProgressUpdated?.Invoke(RaceProgress, DistanceCoveredMeters, _courseDistanceMeters);
             RefreshUi();
             raceUi?.HidePausePanel();
-            raceUi?.ShowFinishPanel(CompletionTime, BestTime, isNewBest, AttemptNumber, isFirstRecord, countsAsCompetitive && wasSaved);
-            OnRaceFinished?.Invoke(CompletionTime, BestTime, isNewBest);
+            raceUi?.ShowFinishPanel(CompletionTime, BestTime, isNewBest, AttemptNumber,
+                isFirstRecord, wasSaved, IsPracticeMode);
+            if (countsAsCompetitive)
+            {
+                OnRaceFinished?.Invoke(CompletionTime, BestTime, isNewBest);
+            }
         }
 
         // Resets the whole race for a replay: restores timeScale, sends the boat back to start, resets timer/progress, re-arms finish trigger, and restarts countdown.
@@ -380,7 +440,8 @@ namespace OmTouk.Gameplay
 
             _lastResetFrame = Time.frameCount;
             Time.timeScale = 1f;
-            AttemptNumber++;
+            if (!IsPracticeMode)
+                AttemptNumber++;
             StartRace(CurrentMode);
             OnRaceReset?.Invoke();
         }
@@ -442,6 +503,133 @@ namespace OmTouk.Gameplay
             _hasSplineMetrics = true;
         }
 
+        void CaptureOfficialFinishPose()
+        {
+            if (finishLine == null || _hasOfficialFinishPose) return;
+            _officialFinishPosition = finishLine.transform.position;
+            _officialFinishRotation = finishLine.transform.rotation;
+            _hasOfficialFinishPose = true;
+        }
+
+        void RestoreOfficialFinishPose()
+        {
+            if (finishLine == null || !_hasOfficialFinishPose) return;
+            finishLine.transform.SetPositionAndRotation(_officialFinishPosition, _officialFinishRotation);
+        }
+
+        bool TryConfigurePracticeRoute()
+        {
+            if (!_hasSplineMetrics || riverEnvironment == null || riverEnvironment.riverSpline == null
+                || _splineLength <= 1f || finishLine == null)
+            {
+                Debug.LogError("Practice needs a configured river spline and finish gate.", this);
+                return false;
+            }
+
+            float routeLength = Mathf.Min(practiceRouteLengthMeters, _courseDistanceMeters - 30f);
+            if (routeLength < 100f)
+            {
+                Debug.LogError("The configured course is too short to create the practice route.", this);
+                return false;
+            }
+
+            SplineContainer container = riverEnvironment.riverSpline;
+            Spline spline = container.Spline;
+            float finishStation = _startStationMeters + routeLength;
+            float normalizedStation = spline.ConvertIndexUnit(finishStation, PathIndexUnit.Distance, PathIndexUnit.Normalized);
+            Vector3 position = container.transform.TransformPoint((Vector3)spline.EvaluatePosition(normalizedStation));
+            Vector3 forward = container.transform.TransformDirection((Vector3)spline.EvaluateTangent(normalizedStation));
+            forward.y = 0f;
+            if (forward.sqrMagnitude < 0.01f)
+            {
+                Debug.LogError("Practice route has no valid finish direction.", this);
+                return false;
+            }
+
+            position.y = riverEnvironment.waterLevel;
+            finishLine.transform.SetPositionAndRotation(position, Quaternion.LookRotation(forward));
+            finishLine.ResetTrigger();
+            CacheCourseSplineMetrics();
+
+            _practiceObstacleDistanceMeters = routeLength * practiceObstacleRouteFraction;
+            HasPassedPracticeObstacle = false;
+            _practiceSteeredNearObstacle = false;
+            return true;
+        }
+
+        bool CreatePracticeObstacle()
+        {
+            if (_practiceObstacle == null)
+            {
+                GameObject obstaclesRoot = GameObject.Find("Obstacles");
+                Collider source = obstaclesRoot != null
+                    ? Array.Find(obstaclesRoot.GetComponentsInChildren<Collider>(true), collider =>
+                        collider != null && !collider.isTrigger &&
+                        collider.GetComponentInChildren<Renderer>(true) != null)
+                    : null;
+
+                if (source == null)
+                {
+                    Debug.LogError("Practice needs at least one visible obstacle under the Obstacles scene root.", this);
+                    return false;
+                }
+
+                _practiceObstacle = Instantiate(source.gameObject, transform);
+                _practiceObstacle.name = "Practice Obstacle";
+            }
+
+            SplineContainer container = riverEnvironment.riverSpline;
+            Spline spline = container.Spline;
+            float station = _startStationMeters + _practiceObstacleDistanceMeters;
+            float normalizedStation = spline.ConvertIndexUnit(station, PathIndexUnit.Distance, PathIndexUnit.Normalized);
+            Vector3 position = container.transform.TransformPoint((Vector3)spline.EvaluatePosition(normalizedStation));
+            Vector3 forward = container.transform.TransformDirection((Vector3)spline.EvaluateTangent(normalizedStation));
+            forward.y = 0f;
+            if (forward.sqrMagnitude < 0.01f)
+            {
+                Debug.LogError("Practice obstacle has no valid route direction.", this);
+                return false;
+            }
+
+            Quaternion rotation = Quaternion.LookRotation(forward);
+            Vector3 right = rotation * Vector3.right;
+            float offset = Mathf.Clamp(riverEnvironment.riverWidth * 0.16f, 6f, 8f);
+            position += right * offset;
+            position.y = riverEnvironment.waterLevel;
+            _practiceObstacle.transform.SetPositionAndRotation(position, rotation);
+            return true;
+        }
+
+        void DestroyPracticeObstacle()
+        {
+            if (_practiceObstacle != null)
+            {
+                if (Application.isPlaying) Destroy(_practiceObstacle);
+                else DestroyImmediate(_practiceObstacle);
+                _practiceObstacle = null;
+            }
+
+            _practiceObstacleDistanceMeters = 0f;
+            HasPassedPracticeObstacle = false;
+            _practiceSteeredNearObstacle = false;
+        }
+
+        void UpdatePracticeObstacleProgress()
+        {
+            if (!IsPracticeMode || HasPassedPracticeObstacle || playerBoat == null) return;
+
+            if (Mathf.Abs(DistanceCoveredMeters - _practiceObstacleDistanceMeters) <= 55f
+                && Mathf.Abs(playerBoat.SteerInput) > 0.15f)
+            {
+                _practiceSteeredNearObstacle = true;
+            }
+
+            if (DistanceCoveredMeters >= _practiceObstacleDistanceMeters + 16f)
+            {
+                HasPassedPracticeObstacle = true;
+            }
+        }
+
         public void UpdateRaceProgress()
         {
             if (CurrentState == RaceState.Finished)
@@ -488,6 +676,7 @@ namespace OmTouk.Gameplay
         void SetupReadyState()
         {
             Time.timeScale = 1f;
+            AudioListener.pause = false;
             CurrentMode = RaceMode.Competitive;
             _currentRunId = string.Empty;
             _resultCommittedForCurrentRace = false;
@@ -542,6 +731,18 @@ namespace OmTouk.Gameplay
 
         void ResetOpponents()
         {
+            if (IsPracticeMode)
+            {
+                for (int i = 0; i < _opponents.Length; i++)
+                {
+                    if (_opponents[i] != null)
+                    {
+                        _opponents[i].gameObject.SetActive(false);
+                    }
+                }
+                return;
+            }
+
             if (!Application.isPlaying || opponentPrefab == null || playerBoat == null) return;
             if (opponentRoutes == null || opponentRoutes.Length != _routePool.Length)
             {
@@ -588,6 +789,10 @@ namespace OmTouk.Gameplay
                 if (_opponents[i] == null)
                 {
                     _opponents[i] = Instantiate(opponentPrefab, transform);
+                }
+                else if (!_opponents[i].gameObject.activeSelf)
+                {
+                    _opponents[i].gameObject.SetActive(true);
                 }
 
                 // The player occupies the second slot from the port side.
