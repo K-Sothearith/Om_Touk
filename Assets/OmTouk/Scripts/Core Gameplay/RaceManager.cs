@@ -61,6 +61,7 @@ namespace OmTouk.Gameplay
         Vector3 _officialFinishPosition;
         Quaternion _officialFinishRotation;
         GameObject _practiceObstacle;
+        PracticeTutorialController _practiceTutorial;
         float _practiceObstacleDistanceMeters;
         bool _practiceSteeredNearObstacle;
 
@@ -83,6 +84,7 @@ namespace OmTouk.Gameplay
         public int AttemptNumber { get; private set; } = 1;
         public CompetitiveProgressSnapshot SavedProgress => EnsureProgressService().Snapshot;
         public bool IsPracticeMode => CurrentMode == RaceMode.Practice;
+        public PracticeTutorialController PracticeTutorial => _practiceTutorial;
         public float PracticeObstacleDistanceMeters => _practiceObstacleDistanceMeters;
         public bool HasPassedPracticeObstacle { get; private set; }
         public bool SteeredNearPracticeObstacle => _practiceSteeredNearObstacle;
@@ -142,6 +144,7 @@ namespace OmTouk.Gameplay
 
         void OnDestroy()
         {
+            _practiceTutorial?.StopAndReset();
             Time.timeScale = 1f;
             AudioListener.pause = false;
 
@@ -202,6 +205,7 @@ namespace OmTouk.Gameplay
                 return;
             }
 
+            _practiceTutorial?.StopAndReset();
             DestroyPracticeObstacle();
             RestoreOfficialFinishPose();
             StartRaceSession(RaceMode.Competitive);
@@ -247,6 +251,7 @@ namespace OmTouk.Gameplay
             _lastStep = Mathf.Max(1, Mathf.CeilToInt(countdownDuration));
 
             raceUi?.ResetPracticeGuide();
+            _practiceTutorial?.StopAndReset();
             SetState(RaceState.Countdown);
             raceUi?.HideAllOverlays();
             raceUi?.SetGameplayHudVisible(true);
@@ -324,10 +329,18 @@ namespace OmTouk.Gameplay
         {
             if (CurrentState != RaceState.Paused) return;
 
-            Time.timeScale = 1f;
-            AudioListener.pause = false;
             raceUi?.HidePausePanel();
             SetState(RaceState.Racing);
+
+            if (IsPracticeMode && _practiceTutorial != null && _practiceTutorial.IsWaitingForInput)
+            {
+                _practiceTutorial.ApplyFreezeStateIfNeeded();
+                RefreshUi();
+                return;
+            }
+
+            Time.timeScale = 1f;
+            AudioListener.pause = false;
 
             if (playerBoat != null)
             {
@@ -341,6 +354,7 @@ namespace OmTouk.Gameplay
         {
             _lastResetFrame = Time.frameCount;
             AttemptNumber = 1;
+            _practiceTutorial?.StopAndReset();
             DestroyPracticeObstacle();
             RestoreOfficialFinishPose();
             SetupReadyState();
@@ -416,6 +430,11 @@ namespace OmTouk.Gameplay
             if (playerBoat != null)
             {
                 playerBoat.SetControlEnabled(false);
+            }
+
+            if (IsPracticeMode)
+            {
+                _practiceTutorial?.MarkComplete();
             }
 
             SetState(RaceState.Finished);
@@ -694,6 +713,7 @@ namespace OmTouk.Gameplay
 
         void SetupReadyState()
         {
+            _practiceTutorial?.StopAndReset();
             Time.timeScale = 1f;
             AudioListener.pause = false;
             CurrentMode = RaceMode.Competitive;
@@ -729,6 +749,20 @@ namespace OmTouk.Gameplay
             RefreshUi();
         }
 
+        PracticeTutorialController EnsurePracticeTutorial()
+        {
+            if (_practiceTutorial == null)
+            {
+                _practiceTutorial = GetComponent<PracticeTutorialController>();
+                if (_practiceTutorial == null)
+                {
+                    _practiceTutorial = gameObject.AddComponent<PracticeTutorialController>();
+                }
+            }
+            _practiceTutorial.Initialize(this, playerBoat);
+            return _practiceTutorial;
+        }
+
         void StartRacing()
         {
             _countdownTimer = 0f;
@@ -742,6 +776,11 @@ namespace OmTouk.Gameplay
             if (playerBoat != null)
             {
                 playerBoat.SetControlEnabled(true);
+            }
+
+            if (IsPracticeMode)
+            {
+                EnsurePracticeTutorial().BeginTutorial();
             }
 
             OnCountdownChanged?.Invoke(0, true);
@@ -911,7 +950,7 @@ namespace OmTouk.Gameplay
             raceUi.UpdateStandingsDisplay(CurrentState, GetStandings(), _courseDistanceMeters);
             if (CurrentState == RaceState.PreRace)
             {
-                raceUi.UpdateMainMenuRecords(SavedProgress);
+                raceUi.UpdatePersonalRecords(SavedProgress);
             }
         }
 

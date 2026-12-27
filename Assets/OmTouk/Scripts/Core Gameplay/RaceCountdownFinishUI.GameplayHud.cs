@@ -33,8 +33,12 @@ namespace OmTouk.Gameplay
         [SerializeField] GameObject recoveryNotice;
         [SerializeField] Image boostFillImage;
         [SerializeField] Text boostValueText;
+        [SerializeField] GameObject practiceFreezeDimmer;
         [SerializeField] GameObject practiceGuideRoot;
+        [SerializeField] Text practiceGuideStepText;
+        [SerializeField] Text practiceGuideTitleText;
         [SerializeField] Text practiceGuideText;
+        [SerializeField] Text practiceGuideHintText;
 
         struct StandingDisplay
         {
@@ -59,7 +63,11 @@ namespace OmTouk.Gameplay
 
         public bool HasGameplayHud => gameplayHudRoot != null && speedPanelRoot != null &&
             standingCells != null && standingCells.Length == 4
-            && boostFillImage != null && boostValueText != null && practiceGuideRoot != null && practiceGuideText != null;
+            && boostFillImage != null && boostValueText != null
+            && practiceFreezeDimmer != null
+            && practiceGuideRoot != null && practiceGuideText != null
+            && practiceGuideStepText != null && practiceGuideTitleText != null
+            && practiceGuideHintText != null;
 
         public void RebuildGameplayHud()
         {
@@ -103,9 +111,6 @@ namespace OmTouk.Gameplay
             _lastCoinCount = -1;
             _shownBestTime = -1;
             _shownGrade = (PaddleGrade)(-1);
-            _practiceHasSteered = false;
-            _practiceHasPaddled = false;
-            _practiceHasGoodPaddle = false;
             System.Array.Clear(_standingDisplay, 0, _standingDisplay.Length);
         }
 
@@ -325,15 +330,40 @@ namespace OmTouk.Gameplay
 
         void CreatePracticeGuide(RectTransform parent)
         {
+            var dimmerGo = new GameObject("Practice Freeze Dimmer", typeof(RectTransform), typeof(Image));
+            dimmerGo.transform.SetParent(parent, false);
+            var dimmerRect = dimmerGo.GetComponent<RectTransform>();
+            FestivalUi.Stretch(dimmerRect);
+            var dimmerImage = dimmerGo.GetComponent<Image>();
+            dimmerImage.color = new Color(0f, 0f, 0f, 0.58f);
+            dimmerImage.raycastTarget = false;
+            practiceFreezeDimmer = dimmerGo;
+            practiceFreezeDimmer.SetActive(false);
+
             var anchor = new Vector2(.5f, 1f);
-            var box = HudPanel("Practice Guide", parent, anchor, anchor, new Vector2(0f, -164f),
-                new Vector2(610f, 94f), Color.white, FestivalMark.Shape.LacquerPlaque);
+            var box = HudPanel("Practice Guide", parent, anchor, anchor, new Vector2(0f, -22f),
+                new Vector2(680f, 148f), Color.white, FestivalMark.Shape.LacquerPlaque);
             practiceGuideRoot = box.gameObject;
-            HudLabel("Practice Guide Title", box, "PRACTICE", 14, HudGold, 24f, 8f, 180f, 20f);
-            practiceGuideText = HudLabel("Practice Guide Text", box, "", 16, HudText, 24f, 29f, 560f, 54f);
+
+            HudLabel("Practice Guide Header", box, "PRACTICE TUTORIAL", 14, HudGold, 30f, 15f, 260f, 20f);
+            practiceGuideStepText = HudLabel("Practice Guide Step", box, "STEP 1/5", 15, HudGold,
+                470f, 15f, 180f, 20f, TextAnchor.MiddleRight);
+            HudBlock("Practice Guide Rule", box, HudStroke, Vector2.up, Vector2.up,
+                new Vector2(30f, -40f), new Vector2(620f, 1f));
+
+            practiceGuideTitleText = HudDisplay(HudLabel("Practice Guide Title", box, "STEER LEFT", 26, HudText,
+                30f, 45f, 620f, 32f));
+            practiceGuideText = HudLabel("Practice Guide Text", box, "", 19, HudText,
+                30f, 79f, 620f, 32f);
             practiceGuideText.fontStyle = FontStyle.Normal;
             practiceGuideText.horizontalOverflow = HorizontalWrapMode.Wrap;
             practiceGuideText.verticalOverflow = VerticalWrapMode.Overflow;
+
+            practiceGuideHintText = HudLabel("Practice Guide Hint", box, "", 15, HudGold,
+                30f, 114f, 620f, 22f);
+            practiceGuideHintText.fontStyle = FontStyle.Bold;
+            practiceGuideHintText.horizontalOverflow = HorizontalWrapMode.Wrap;
+
             practiceGuideRoot.SetActive(false);
         }
 
@@ -433,60 +463,53 @@ namespace OmTouk.Gameplay
             if (recoveryNotice != null) recoveryNotice.SetActive(false);
         }
 
-        bool _practiceHasSteered;
-        bool _practiceHasPaddled;
-        bool _practiceHasGoodPaddle;
+        public string PracticeStepLabel => practiceGuideStepText != null ? practiceGuideStepText.text : string.Empty;
+        public string PracticeTitleLabel => practiceGuideTitleText != null ? practiceGuideTitleText.text : string.Empty;
+        public string PracticeInstructionLabel => practiceGuideText != null ? practiceGuideText.text : string.Empty;
+        public string PracticeHintLabel => practiceGuideHintText != null ? practiceGuideHintText.text : string.Empty;
+        public bool IsPracticeGuideVisible => practiceGuideRoot != null && practiceGuideRoot.activeSelf;
 
         internal void ResetPracticeGuide()
         {
-            _practiceHasSteered = false;
-            _practiceHasPaddled = false;
-            _practiceHasGoodPaddle = false;
             _shownBestTime = -1f;
+            if (practiceFreezeDimmer != null) practiceFreezeDimmer.SetActive(false);
             if (practiceGuideRoot != null) practiceGuideRoot.SetActive(false);
         }
 
         void UpdatePracticeGuide()
         {
             if (practiceGuideRoot == null) return;
-            bool active = raceManager != null && raceManager.IsPracticeMode
+            bool inPractice = raceManager != null && raceManager.IsPracticeMode
                 && (raceManager.CurrentState == RaceState.Countdown || raceManager.CurrentState == RaceState.Racing);
-            practiceGuideRoot.SetActive(active);
-            if (!active) return;
+            PracticeTutorialController tutorial = raceManager != null ? raceManager.PracticeTutorial : null;
+            PracticeTutorialView view = inPractice && tutorial != null ? tutorial.CurrentView : default;
 
-            if (raceManager.CurrentState == RaceState.Racing && playerBoat != null
-                && Mathf.Abs(playerBoat.SteerInput) > 0.15f)
+            bool showDimmer = view.IsVisible && view.IsFrozenPrompt && !IsPausePanelVisible;
+            if (practiceFreezeDimmer != null)
             {
-                _practiceHasSteered = true;
+                practiceFreezeDimmer.SetActive(showDimmer);
+                if (showDimmer && practiceFreezeDimmer.transform.parent == practiceGuideRoot.transform.parent)
+                {
+                    int guideIndex = practiceGuideRoot.transform.GetSiblingIndex();
+                    int dimmerIndex = practiceFreezeDimmer.transform.GetSiblingIndex();
+                    if (dimmerIndex != guideIndex - 1)
+                    {
+                        practiceGuideRoot.transform.SetAsLastSibling();
+                        practiceFreezeDimmer.transform.SetSiblingIndex(practiceGuideRoot.transform.GetSiblingIndex());
+                    }
+                }
             }
 
-            if (!_practiceHasSteered)
+            practiceGuideRoot.SetActive(view.IsVisible);
+            if (!view.IsVisible) return;
+
+            if (practiceGuideStepText != null) practiceGuideStepText.text = view.ProgressLabel;
+            if (practiceGuideTitleText != null) practiceGuideTitleText.text = view.Title;
+            if (practiceGuideText != null) practiceGuideText.text = view.Instruction;
+            if (practiceGuideHintText != null)
             {
-                practiceGuideText.text = "STEER: Hold A/D or use the left stick. Try both directions, then straighten the boat.";
-            }
-            else if (!_practiceHasPaddled)
-            {
-                practiceGuideText.text = "PADDLE: Press Space (gamepad South) as the timing marker crosses the center. The beat keeps cycling.";
-            }
-            else if (!_practiceHasGoodPaddle)
-            {
-                practiceGuideText.text = "FEEDBACK: Read PERFECT / GOOD / MISS above the beat. Aim for the center to build a combo and paddle boost.";
-            }
-            else if (raceManager.DistanceCoveredMeters < raceManager.PracticeObstacleDistanceMeters - 75f)
-            {
-                practiceGuideText.text = "BOOST: Accurate strokes build paddle boost; it fades while you coast. Keep a steady rhythm as you approach the log.";
-            }
-            else if (!raceManager.HasPassedPracticeObstacle)
-            {
-                practiceGuideText.text = "OBSTACLE: The floating log is ahead. Steer around either side, then steer back toward the river center. Press R to restart practice if needed.";
-            }
-            else if (raceManager.SteeredNearPracticeObstacle)
-            {
-                practiceGuideText.text = "NICE AVOIDANCE! Keep paddling to the finish. Press R to replay this practice route or Esc to pause and return to the Main Menu.";
-            }
-            else
-            {
-                practiceGuideText.text = "You passed the log. On another run, steer around it early. Keep paddling to the finish; R restarts practice.";
+                practiceGuideHintText.text = view.InputHint;
+                practiceGuideHintText.color = view.IsFrozenPrompt ? HudGold : HudMint;
             }
         }
     }

@@ -107,6 +107,9 @@ namespace OmTouk.Gameplay
         float _activeWaterlineY;
 
         bool _paddlePressedQueued;
+        bool _autoCruiseOnly;
+        float _injectedSteer;
+        float _injectedSteerTimer;
         float _beatElapsed;
         int _beatIndex;
         int _lastScoredBeatIndex = -1;
@@ -221,6 +224,15 @@ namespace OmTouk.Gameplay
                 _lastGradeDisplayTimer = Mathf.Max(0f, _lastGradeDisplayTimer - dt);
             }
 
+            if (_injectedSteerTimer > 0f)
+            {
+                _injectedSteerTimer = Mathf.Max(0f, _injectedSteerTimer - dt);
+                if (_injectedSteerTimer <= 0f)
+                {
+                    _injectedSteer = 0f;
+                }
+            }
+
             if (_aiDriver != null)
             {
                 _aiDriver.GetDriveCommand(dt, out float steer, out float speed, out Vector3 separationForce);
@@ -312,6 +324,35 @@ namespace OmTouk.Gameplay
             {
                 ResetRuntimeInputs();
             }
+        }
+
+        internal void SetAutoCruiseOnly(bool active)
+        {
+            _autoCruiseOnly = active;
+            if (active)
+            {
+                SteerInput = 0f;
+                _smoothedSteer = 0f;
+                _paddlePressedQueued = false;
+                _injectedSteer = 0f;
+                _injectedSteerTimer = 0f;
+            }
+        }
+
+        internal void InjectTutorialSteer(float steer, float durationSeconds)
+        {
+            _autoCruiseOnly = false;
+            _injectedSteer = Mathf.Clamp(steer, -1f, 1f);
+            _injectedSteerTimer = Mathf.Max(0.05f, durationSeconds);
+            SteerInput = _injectedSteer;
+            _lastDriveInputTime = Time.fixedTime;
+        }
+
+        internal void InjectTutorialPaddle()
+        {
+            _autoCruiseOnly = false;
+            _paddlePressedQueued = true;
+            _lastDriveInputTime = Time.fixedTime;
         }
 
         public void SetStartPose(Vector3 position, Quaternion rotation)
@@ -421,6 +462,9 @@ namespace OmTouk.Gameplay
             SteerInput = 0f;
             _smoothedSteer = 0f;
             _paddlePressedQueued = false;
+            _autoCruiseOnly = false;
+            _injectedSteer = 0f;
+            _injectedSteerTimer = 0f;
             ResetPaddlingCycle();
         }
 
@@ -509,14 +553,17 @@ namespace OmTouk.Gameplay
 
         void ReadPlayerInput()
         {
-            if (!controlEnabled)
+            if (!controlEnabled || _autoCruiseOnly)
             {
                 SteerInput = 0f;
                 _paddlePressedQueued = false;
                 return;
             }
 
-            SteerInput = Mathf.Clamp(ReadSteerValue(), -1f, 1f);
+            float rawSteer = Mathf.Clamp(ReadSteerValue(), -1f, 1f);
+            SteerInput = Mathf.Abs(rawSteer) > 0.01f
+                ? rawSteer
+                : (_injectedSteerTimer > 0f ? _injectedSteer : 0f);
 
             if (WasPaddleTriggeredThisFrame())
             {

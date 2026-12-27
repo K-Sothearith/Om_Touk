@@ -113,9 +113,8 @@ public static class OmToukReleaseProbe
             {
                 case 0:
                     Require(ui.IsMainMenuVisible && manager.CurrentState == RaceState.PreRace, "Boot menu ready");
-                    Require(GameObject.Find("MainMenuTitleEmblem") != null &&
-                        !string.IsNullOrEmpty(ui.MainMenuRecordsSummaryText),
-                        "Menu displays the title emblem and record stats");
+                    Require(GameObject.Find("MainMenuTitleEmblem") != null, "Menu displays the title emblem");
+                    VerifyPersonalRecords(manager, ui);
                     ui.PlayButton.onClick.Invoke();
                     break;
                 case 1:
@@ -136,19 +135,28 @@ public static class OmToukReleaseProbe
                 case 4:
                     Require(manager.IsPracticeMode && manager.GetStandings().Count == 1 &&
                         manager.CourseLengthMeters > 100f && manager.CourseLengthMeters < 1000f &&
+                        manager.CurrentState == RaceState.Countdown &&
                         Time.timeScale == 1f && !AudioListener.pause,
-                        "Practice short course loads solo with time and audio resumed");
+                        "Practice short course loads solo with countdown active");
                     Require(GameObject.Find("Practice Obstacle") != null, "Practice obstacle is present");
-                    Require(ui.HasGameplayHud && GameObject.Find("Practice Guide") != null,
-                        "Practice retains its instructional HUD");
+                    Require(ui.HasGameplayHud &&
+                        !ui.IsCoinPanelVisible &&
+                        (ui.timerPanelRoot == null || !ui.timerPanelRoot.activeSelf) &&
+                        !ui.IsPracticeGuideVisible,
+                        "Practice hides timing, coin and instruction panels during countdown");
                     var records = new CompetitiveProgressService(new PlayerPrefsProgressStorage(IsolatedKey));
                     manager.ConfigureProgressService(records);
                     var before = manager.SavedProgress;
                     manager.UpdateRaceStep(manager.countdownDuration + 1f);
+                    Require(manager.PracticeTutorial != null &&
+                        manager.PracticeTutorial.CurrentStep == PracticeTutorialStep.IntroCruise &&
+                        !ui.IsPracticeGuideVisible,
+                        "Practice cruises straight before showing Step 1/5");
                     manager.UpdateRaceStep(5f);
                     manager.CompleteRace();
                     var after = manager.SavedProgress;
                     Require(manager.CurrentState == RaceState.Finished && ui.IsFinishPanelVisible &&
+                        Time.timeScale == 1f && !AudioListener.pause &&
                         ui.FinishBestTimeText == "NOT RECORDED" && !ui.finishAttemptText.gameObject.activeSelf &&
                         before.RacesCompleted == 1 && after.RacesCompleted == before.RacesCompleted &&
                         after.TotalCoins == before.TotalCoins && after.BestTimeSeconds == before.BestTimeSeconds &&
@@ -158,7 +166,7 @@ public static class OmToukReleaseProbe
                     ui.RestartButton.onClick.Invoke();
                     Require(manager.IsPracticeMode && manager.CurrentState == RaceState.Countdown &&
                         manager.GetStandings().Count == 1 && manager.ElapsedTime == 0f,
-                        "Practice restart resets its clock and solo roster");
+                        "Practice restart resets to countdown with solo roster");
                     manager.UpdateRaceStep(manager.countdownDuration + 1f);
                     manager.PauseRace();
                     ui.PauseMainMenuButton.onClick.Invoke();
@@ -193,6 +201,47 @@ public static class OmToukReleaseProbe
 
     static int Count<T>() where T : UnityEngine.Object => UnityEngine.Object.FindObjectsByType<T>(
         FindObjectsInactive.Exclude, FindObjectsSortMode.None).Length;
+
+    static void VerifyPersonalRecords(RaceManager manager, RaceCountdownFinishUI ui)
+    {
+        Require(!ui.IsPersonalRecordsVisible && GameObject.Find("PersonalRecordsPlaque") == null &&
+            ui.PlayButton.navigation.selectOnDown == ui.PersonalRecordsButton &&
+            ui.PersonalRecordsButton.navigation.selectOnDown == ui.PracticeButton &&
+            ((RectTransform)ui.PlayButton.transform).anchoredPosition.y >
+                ((RectTransform)ui.PersonalRecordsButton.transform).anchoredPosition.y &&
+            ((RectTransform)ui.PersonalRecordsButton.transform).anchoredPosition.y >
+                ((RectTransform)ui.PracticeButton.transform).anchoredPosition.y,
+            "Personal Records is displayed and selected between Play and Practice");
+
+        var records = new CompetitiveProgressService(new InMemoryProgressStorage());
+        manager.ConfigureProgressService(records);
+        ui.PersonalRecordsButton.onClick.Invoke();
+        var background = GameObject.Find("PersonalRecordsPanel")?.GetComponent<UnityEngine.UI.Image>();
+        var finishBackground = ui.finishPanelRoot.GetComponent<UnityEngine.UI.Image>();
+        Require(ui.IsPersonalRecordsVisible && !ui.IsMainMenuVisible &&
+            background != null && background.color.a < 1f && background.color == finishBackground.color &&
+            GameObject.Find("MainMenu_GlassBlurVolume") != null &&
+            EventSystem.current.currentSelectedGameObject == ui.RecordsBackButton.gameObject &&
+            ui.PersonalRecordsSummaryText.Contains("RACES=0") &&
+            ui.PersonalRecentRunsSummaryText.Length == 0,
+            "Records use the finish screen's translucent blur, with an empty state and a focused back button");
+
+        ui.RecordsBackButton.onClick.Invoke();
+        Require(ui.IsMainMenuVisible && !ui.IsPersonalRecordsVisible &&
+            GameObject.Find("MainMenu_GlassBlurVolume") == null &&
+            EventSystem.current.currentSelectedGameObject == ui.PersonalRecordsButton.gameObject,
+            "Back returns focus to Personal Records in the menu");
+
+        var saved = records.TryCommitRaceResult(
+            new RaceCompletionSubmission("personal-records-probe", RaceMode.Competitive, 96.5f, 2, 4, 9));
+        Require(saved.WasSaved, "Personal Records fixture seeded successfully");
+        ui.PersonalRecordsButton.onClick.Invoke();
+        Require(ui.PersonalRecordsSummaryText.Contains("BEST=01:36.50") &&
+            ui.PersonalRecordsSummaryText.Contains("COINS=9") &&
+            ui.PersonalRecentRunsSummaryText.Contains("01:36.50"),
+            "Reopened records show the updated best time, coins and recent run");
+        ui.RecordsBackButton.onClick.Invoke();
+    }
 
     static void Require(bool pass, string label)
     {

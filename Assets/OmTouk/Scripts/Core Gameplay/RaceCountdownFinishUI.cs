@@ -118,6 +118,10 @@ namespace OmTouk.Gameplay
         PaddleGrade _recentGrade = PaddleGrade.None;
         int _recentCombo;
         bool _isBuildingUi;
+        GameObject _personalRecordsPanel;
+        RectTransform _personalRecordsContent;
+        Button _personalRecordsButton;
+        Button _recordsBackButton;
         readonly List<Button> _managedButtons = new List<Button>(12);
 
         public string CountdownDisplayText => countdownNumberText != null ? countdownNumberText.text : string.Empty;
@@ -130,10 +134,11 @@ namespace OmTouk.Gameplay
         public string FinishCompletionTimeText => finishTimeValueText != null ? finishTimeValueText.text : string.Empty;
         public string FinishBestTimeText => finishBestValueText != null ? finishBestValueText.text : string.Empty;
         public string FinishRecordBadgeText => finishRecordText != null && finishRecordText.gameObject.activeSelf ? finishRecordText.text : string.Empty;
-        public string MainMenuRecordsSummaryText => FormatRecordsSummary(_menuRecordValues);
+        public string PersonalRecordsSummaryText => FormatRecordsSummary(_personalRecordValues);
         public string FinishRecordsSummaryText => FormatRecordsSummary(_finishRecordValues);
-        public string MainMenuRecentRunsSummaryText => FormatRecentRunsSummary(_menuRecentRows);
+        public string PersonalRecentRunsSummaryText => FormatRecentRunsSummary(_personalRecentCards);
         public string FinishRecentRunsSummaryText => FormatRecentRunsSummary(_finishRecentCards);
+        public bool IsPersonalRecordsVisible => _personalRecordsPanel != null && _personalRecordsPanel.activeSelf;
         public bool IsMainMenuVisible => mainMenuPanelRoot != null && mainMenuPanelRoot.activeSelf;
         public bool IsCountdownVisible => countdownRoot != null && countdownRoot.activeSelf;
         public bool IsPausePanelVisible => pausePanelRoot != null && pausePanelRoot.activeSelf;
@@ -145,6 +150,8 @@ namespace OmTouk.Gameplay
         public Button PlayButton => playButton;
         public Button PracticeButton => practiceButton;
         public Button QuitButton => quitButton;
+        public Button PersonalRecordsButton => _personalRecordsButton;
+        public Button RecordsBackButton => _recordsBackButton;
         public Button RestartButton => restartButton;
         public Button ResumeButton => resumeButton;
         public Button PausePracticeButton => pausePracticeButton;
@@ -380,21 +387,27 @@ namespace OmTouk.Gameplay
         {
             BuildUiIfNeeded();
 
+            bool isPractice = raceManager != null && raceManager.IsPracticeMode;
+
             if (gameplayHudRoot != null) gameplayHudRoot.SetActive(visible);
             if (speedPanelRoot != null) speedPanelRoot.SetActive(visible);
             if (telemetryPanelRoot != null) telemetryPanelRoot.SetActive(visible);
             if (coinPanelRoot != null)
-                coinPanelRoot.SetActive(visible && (raceManager == null || !raceManager.IsPracticeMode));
-            if (timerPanelRoot != null) timerPanelRoot.SetActive(visible);
+                coinPanelRoot.SetActive(visible && !isPractice);
+            if (timerPanelRoot != null)
+                timerPanelRoot.SetActive(visible && !isPractice);
             else if (timerClockText != null && timerClockText.transform.parent != null)
-                timerClockText.transform.parent.gameObject.SetActive(visible);
-            if (progressPanelRoot != null) progressPanelRoot.SetActive(visible);
+                timerClockText.transform.parent.gameObject.SetActive(visible && !isPractice);
+            if (progressPanelRoot != null)
+                progressPanelRoot.SetActive(visible && !isPractice);
 
             if (!visible && countdownRoot != null)
             {
                 countdownRoot.SetActive(false);
             }
+            if (!visible && practiceFreezeDimmer != null) practiceFreezeDimmer.SetActive(false);
             if (!visible && practiceGuideRoot != null) practiceGuideRoot.SetActive(false);
+            else if (visible && isPractice) UpdatePracticeGuide();
         }
 
         public void HideAllOverlays()
@@ -414,17 +427,37 @@ namespace OmTouk.Gameplay
             if (finishPanelRoot != null) finishPanelRoot.SetActive(false);
             SetGameplayHudVisible(false);
 
+            if (_personalRecordsPanel != null) _personalRecordsPanel.SetActive(false);
             mainMenuPanelRoot.SetActive(true);
-            UpdateMainMenuRecords(GetCurrentSavedProgress());
-            SetMenuGlassBlurActive(true);
+            SetMenuGlassBlurActive(false);
             RefreshLayout(mainMenuCardRect);
             SelectButton(playButton);
         }
 
         public void HideMainMenuPanel()
         {
+            if (_personalRecordsPanel != null) _personalRecordsPanel.SetActive(false);
             if (mainMenuPanelRoot != null) mainMenuPanelRoot.SetActive(false);
             SetMenuGlassBlurActive(IsPausePanelVisible || IsFinishPanelVisible);
+        }
+
+        void ShowPersonalRecords()
+        {
+            if (!IsMainMenuVisible || _personalRecordsPanel == null) return;
+
+            HideMainMenuPanel();
+            _personalRecordsPanel.SetActive(true);
+            SetMenuGlassBlurActive(true);
+            UpdatePersonalRecords(GetCurrentSavedProgress());
+            RefreshLayout(_personalRecordsContent);
+            SelectButton(_recordsBackButton);
+        }
+
+        void ReturnFromPersonalRecords()
+        {
+            if (!IsPersonalRecordsVisible) return;
+            ShowMainMenuPanel();
+            SelectButton(_personalRecordsButton);
         }
 
         public void ShowPausePanel()
@@ -444,8 +477,18 @@ namespace OmTouk.Gameplay
 
             if (pauseStatusText != null)
             {
-                int pct = Mathf.RoundToInt(Mathf.Clamp01(progress) * 100f);
-                pauseStatusText.text = $"TIME  {RaceManager.FormatRaceTime(elapsedSeconds)}  |  {pct}% COURSE";
+                if (raceManager != null && raceManager.IsPracticeMode)
+                {
+                    int stepNum = raceManager.PracticeTutorial != null && raceManager.PracticeTutorial.IsActive
+                        ? (int)raceManager.PracticeTutorial.CurrentStep
+                        : 1;
+                    pauseStatusText.text = $"PRACTICE TUTORIAL  |  STEP {Mathf.Clamp(stepNum, 1, PracticeTutorialController.TotalSteps)}/{PracticeTutorialController.TotalSteps}";
+                }
+                else
+                {
+                    int pct = Mathf.RoundToInt(Mathf.Clamp01(progress) * 100f);
+                    pauseStatusText.text = $"TIME  {RaceManager.FormatRaceTime(elapsedSeconds)}  |  {pct}% COURSE";
+                }
             }
 
             pausePanelRoot.SetActive(true);
@@ -506,14 +549,20 @@ namespace OmTouk.Gameplay
             restartButtonText.text = isPractice ? "Restart Practice" : "Restart Race";
             UpdateFinishResults(raceManager?.GetStandings());
             UpdateFinishRecords(GetCurrentSavedProgress());
+            ApplyPracticeFinishVisibility(isPractice);
 
             if (finishRecordText != null)
             {
-                if (isPractice || !countsAsCompetitiveRecord)
+                if (isPractice)
+                {
+                    finishRecordText.gameObject.SetActive(false);
+                    finishRecordText.text = string.Empty;
+                }
+                else if (!countsAsCompetitiveRecord)
                 {
                     finishRecordText.gameObject.SetActive(true);
                     finishRecordText.color = TextGray;
-                    finishRecordText.text = isPractice ? "PRACTICE · NOT SAVED" : "UNRANKED · NOT SAVED";
+                    finishRecordText.text = "UNRANKED · NOT SAVED";
                 }
                 else if (isFirstRecord || isNewBest)
                 {
@@ -773,14 +822,6 @@ namespace OmTouk.Gameplay
             _recentGrade = grade;
             _recentCombo = combo;
             _gradeTimer = 0.75f;
-            if (raceManager != null && raceManager.IsPracticeMode)
-            {
-                _practiceHasPaddled = true;
-                if (grade == PaddleGrade.Perfect || grade == PaddleGrade.Good)
-                {
-                    _practiceHasGoodPaddle = true;
-                }
-            }
         }
 
         void OnBoatReset()
@@ -796,6 +837,8 @@ namespace OmTouk.Gameplay
             BindRuntimeListener(playButton, OnPlayButtonClicked);
             BindRuntimeListener(practiceButton, OnPracticeButtonClicked);
             BindRuntimeListener(quitButton, OnQuitButtonClicked);
+            BindRuntimeListener(_personalRecordsButton, ShowPersonalRecords);
+            BindRuntimeListener(_recordsBackButton, ReturnFromPersonalRecords);
             BindRuntimeListener(resumeButton, OnResumeButtonClicked);
             BindRuntimeListener(pauseRestartButton, OnRestartButtonClicked);
             BindRuntimeListener(pausePracticeButton, OnPausePracticeButtonClicked);
@@ -821,6 +864,8 @@ namespace OmTouk.Gameplay
             Add(playButton);
             Add(practiceButton);
             Add(quitButton);
+            Add(_personalRecordsButton);
+            Add(_recordsBackButton);
             Add(resumeButton);
             Add(pauseRestartButton);
             Add(pausePracticeButton);
@@ -831,7 +876,7 @@ namespace OmTouk.Gameplay
 
         void ConfigureAllNavigation()
         {
-            LinkVerticalCycle(playButton, practiceButton, quitButton);
+            LinkVerticalCycle(playButton, _personalRecordsButton, practiceButton, quitButton);
             LinkVerticalCycle(resumeButton, pauseRestartButton, pausePracticeButton, pauseMainMenuButton);
             LinkHorizontalCycle(restartButton, finishMainMenuButton);
         }
@@ -874,11 +919,18 @@ namespace OmTouk.Gameplay
         {
             if (!Application.isPlaying) return;
 
-            bool anyOverlayOpen = IsMainMenuVisible || IsPausePanelVisible || IsFinishPanelVisible;
+            bool anyOverlayOpen = IsMainMenuVisible || IsPersonalRecordsVisible || IsPausePanelVisible || IsFinishPanelVisible;
             if (!anyOverlayOpen) return;
 
             Keyboard kb = Keyboard.current;
             Gamepad pad = Gamepad.current;
+
+            if (IsPersonalRecordsVisible &&
+                (kb?.escapeKey.wasPressedThisFrame == true || pad?.buttonEast.wasPressedThisFrame == true))
+            {
+                ReturnFromPersonalRecords();
+                return;
+            }
 
             if (EventSystem.current != null && EventSystem.current.currentSelectedGameObject == null)
             {
@@ -893,6 +945,7 @@ namespace OmTouk.Gameplay
                 {
                     if (IsPausePanelVisible) SelectButton(resumeButton);
                     else if (IsMainMenuVisible) SelectButton(playButton);
+                    else if (IsPersonalRecordsVisible) SelectButton(_recordsBackButton);
                     else if (IsFinishPanelVisible) SelectButton(restartButton);
                 }
             }

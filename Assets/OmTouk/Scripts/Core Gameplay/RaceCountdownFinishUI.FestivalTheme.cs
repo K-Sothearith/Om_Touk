@@ -10,11 +10,11 @@ namespace OmTouk.Gameplay
         bool _festivalThemeApplied;
         Text _finishPlacement;
         FestivalMark _finishCoinMark;
-        PersonalRecordTexts _menuRecordValues;
+        PersonalRecordTexts _personalRecordValues;
         PersonalRecordTexts _finishRecordValues;
-        RecentRunTexts[] _menuRecentRows;
+        RecentRunTexts[] _personalRecentCards;
         RecentRunTexts[] _finishRecentCards;
-        Text _menuRecentEmptyText;
+        Text _personalRecentEmptyText;
         Text _finishRecentEmptyText;
         const int VisibleRecentRunCount = 3;
         static readonly Color TitleDarkBrown = new Color32(56, 26, 12, 255);
@@ -58,12 +58,14 @@ namespace OmTouk.Gameplay
                 scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.Expand;
 
             StyleMainMenu();
+            BuildPersonalRecordsPanel((RectTransform)canvas.transform);
             StylePauseMenu();
             StyleFinishPanel();
 
             foreach (var (button, caption) in new[]
             {
                 (playButton, "Play"), (practiceButton, "Practice"), (quitButton, "Quit"),
+                (_personalRecordsButton, "Personal Records"), (_recordsBackButton, "Main Menu"),
                 (resumeButton, "Resume Race"), (pauseRestartButton, "Restart Race"),
                 (pausePracticeButton, "Practice"), (pauseMainMenuButton, "Main Menu"),
                 (restartButton, "Restart Race"), (finishMainMenuButton, "Main Menu")
@@ -84,7 +86,7 @@ namespace OmTouk.Gameplay
         {
             RectTransform content = mainMenuCardRect;
             SetFrame(content, new Vector2(0f, .5f), new Vector2(0f, .5f),
-                new Vector2(152f, 34f), new Vector2(610f, 536f));
+                new Vector2(152f, 34f), new Vector2(610f, 652f));
             HideLegacyBacking(content);
             var oldLeftShade = mainMenuPanelRoot.transform.Find("LeftHalfBackdrop");
             if (oldLeftShade != null) oldLeftShade.gameObject.SetActive(false);
@@ -103,139 +105,68 @@ namespace OmTouk.Gameplay
                 0f, 250f, 540f, 38f);
             PlaceRule(content, "MainMenuDivider", 0f, 305f, 396f);
 
+            _personalRecordsButton = content.Find("PersonalRecordsButton")?.GetComponent<Button>();
+            if (_personalRecordsButton == null)
+                _personalRecordsButton = CreateStyledButton("PersonalRecordsButton", content, "Personal Records",
+                    Vector2.up, FestivalUi.CarvedButtonSize);
             PlaceCarvedButton(playButton, 24f, 334f);
-            PlaceCarvedButton(practiceButton, 24f, 417f);
-            PlaceCarvedButton(quitButton, 24f, 500f);
+            PlaceCarvedButton(_personalRecordsButton, 24f, 417f);
+            PlaceCarvedButton(practiceButton, 24f, 500f);
+            PlaceCarvedButton(quitButton, 24f, 583f);
 
-            BuildMainMenuRecordsPlaque((RectTransform)mainMenuPanelRoot.transform);
-            UpdateMainMenuRecords(GetCurrentSavedProgress());
+            var oldRecords = mainMenuPanelRoot.transform.Find("PersonalRecordsPlaque");
+            if (oldRecords != null) oldRecords.gameObject.SetActive(false);
         }
 
-        void BuildMainMenuRecordsPlaque(RectTransform overlayRoot)
+        void BuildPersonalRecordsPanel(RectTransform parent)
         {
-            if (overlayRoot == null) return;
-
-            var plaque = overlayRoot.Find("PersonalRecordsPlaque") as RectTransform;
-            if (plaque == null)
+            var panel = parent.Find("PersonalRecordsPanel") as RectTransform;
+            if (panel == null)
             {
-                plaque = new GameObject("PersonalRecordsPlaque", typeof(RectTransform)).GetComponent<RectTransform>();
-                plaque.SetParent(overlayRoot, false);
+                panel = new GameObject("PersonalRecordsPanel", typeof(RectTransform), typeof(Image))
+                    .GetComponent<RectTransform>();
+                panel.SetParent(parent, false);
             }
 
-            SetFrame(plaque, Vector2.one, Vector2.one, new Vector2(-52f, -40f), new Vector2(456f, 320f));
-            var surface = FestivalUi.Mark(plaque, "Surface silhouette", FestivalMark.Shape.LacquerPlaque, Color.white);
-            FestivalUi.Stretch(surface.rectTransform);
-            surface.transform.SetAsFirstSibling();
-            FestivalUi.AddReveal(plaque.gameObject);
+            _personalRecordsPanel = panel.gameObject;
+            FestivalUi.Stretch(panel);
+            StyleResultsBackdrop(_personalRecordsPanel);
 
-            var weave = FestivalUi.Mark(plaque, "Woven trim", FestivalMark.Shape.Weave, FestivalUi.Gold);
-            Place(weave.rectTransform, 36f, 20f, 64f, 10f);
-            AddLabel(plaque, "RecordsHeading", "PERSONAL RECORDS", 15, FestivalUi.Gold, 110f, 14f, 310f, 22f);
-
-            var rule = plaque.Find("RecordsRule") as RectTransform;
-            if (rule == null)
+            _personalRecordsContent = panel.Find("RecordsContent") as RectTransform;
+            if (_personalRecordsContent == null)
             {
-                rule = CreateSolidBox("RecordsRule", plaque, FestivalUi.GoldEdge,
-                    Vector2.up, Vector2.up, Vector2.up, Vector2.zero, Vector2.zero);
+                _personalRecordsContent = new GameObject("RecordsContent", typeof(RectTransform))
+                    .GetComponent<RectTransform>();
+                _personalRecordsContent.SetParent(panel, false);
             }
-            Place(rule, 36f, 42f, 384f, 1f);
 
-            var best = AddRecordRow(plaque, "BestTimeRow", "BEST TIME", 50f, FestivalUi.Gold, false);
-            var last = AddRecordRow(plaque, "LastTimeRow", "LAST TIME", 77f, FestivalUi.Ivory, false);
-            var pos = AddRecordRow(plaque, "LastPosRow", "LAST POSITION", 104f, FestivalUi.Ivory, false);
-            var races = AddRecordRow(plaque, "RacesRow", "RACES COMPLETED", 131f, FestivalUi.Ivory, false);
-            var coins = AddRecordRow(plaque, "TotalCoinsRow", "TOTAL COINS", 158f, FestivalUi.Gold, true);
+            RectTransform content = _personalRecordsContent;
+            var center = new Vector2(.5f, .5f);
+            SetFrame(content, center, center, Vector2.zero, new Vector2(1280f, 476f));
+            FestivalUi.AddReveal(content.gameObject);
 
-            _menuRecordValues = new PersonalRecordTexts
-            {
-                bestTime = best,
-                lastTime = last,
-                lastPosition = pos,
-                racesCompleted = races,
-                totalCoins = coins
-            };
+            var weave = FestivalUi.Mark(content, "Woven trim", FestivalMark.Shape.Weave, FestivalUi.Gold);
+            Place(weave.rectTransform, 0f, 12f, 111f, 16f);
+            AddLabel(content, "RecordsHeading", "PERSONAL RECORDS", 70, FestivalUi.Ivory,
+                0f, 38f, 1280f, 92f, festivalDisplayFont);
 
-            var runsRule = plaque.Find("RecentRunsRule") as RectTransform;
-            if (runsRule == null)
-            {
-                runsRule = CreateSolidBox("RecentRunsRule", plaque, FestivalUi.GoldEdge,
-                    Vector2.up, Vector2.up, Vector2.up, Vector2.zero, Vector2.zero);
-            }
-            Place(runsRule, 36f, 190f, 384f, 1f);
+            (_personalRecordValues, _personalRecentCards, _personalRecentEmptyText) =
+                BuildCareerRecords(content, 148f, "No run history saved yet");
 
-            AddLabel(plaque, "RecentRunsHeading", "RECENT RUNS", 13, FestivalUi.Gold, 36f, 197f, 200f, 20f);
-            _menuRecentEmptyText = AddLabel(plaque, "RecentRunsEmpty", "No run history saved yet", 13,
-                FestivalUi.MutedIvory, 36f, 224f, 384f, 24f);
-
-            _menuRecentRows = new RecentRunTexts[VisibleRecentRunCount];
-            for (int i = 0; i < VisibleRecentRunCount; i++)
-            {
-                _menuRecentRows[i] = BuildMenuRecentRunRow(plaque, $"RecentRunRow{i + 1}", 221f + i * 26f);
-            }
+            _recordsBackButton = content.Find("RecordsBackButton")?.GetComponent<Button>();
+            if (_recordsBackButton == null)
+                _recordsBackButton = CreateStyledButton("RecordsBackButton", content, "Main Menu",
+                    Vector2.up, FestivalUi.CarvedButtonSize);
+            PlaceCarvedButton(_recordsBackButton, 1280f - FestivalUi.CarvedButtonSize.x, 382f);
+            _personalRecordsPanel.SetActive(false);
         }
 
-        RecentRunTexts BuildMenuRecentRunRow(RectTransform parent, string name, float top)
+        internal void UpdatePersonalRecords(CompetitiveProgressSnapshot snapshot)
         {
-            var row = parent.Find(name) as RectTransform;
-            if (row == null)
-            {
-                row = new GameObject(name, typeof(RectTransform)).GetComponent<RectTransform>();
-                row.SetParent(parent, false);
-            }
-            Place(row, 36f, top, 384f, 24f);
-
-            Text num = AddLabel(row, "RunNum", "", 17, FestivalUi.Ivory, 0f, 0f, 52f, 24f, festivalDisplayFont);
-            Text pos = AddLabel(row, "Pos", "", 14, FestivalUi.MutedIvory, 56f, 0f, 52f, 24f);
-            Text time = AddLabel(row, "Time", "", 18, FestivalUi.Ivory, 114f, 0f, 118f, 24f, festivalDisplayFont);
-            Text badge = AddLabel(row, "Badge", "", 11, FestivalUi.Success, 236f, 0f, 58f, 24f);
-            var coinMark = FestivalUi.Mark(row, "CoinMark", FestivalMark.Shape.Coin, FestivalUi.Gold);
-            Place(coinMark.rectTransform, 314f, 5f, 14f, 14f);
-            Text coins = AddLabel(row, "Coins", "", 16, FestivalUi.Gold, 332f, 0f, 52f, 24f, festivalDisplayFont);
-            coins.alignment = TextAnchor.MiddleRight;
-
-            return new RecentRunTexts
-            {
-                root = row.gameObject,
-                runNumber = num,
-                position = pos,
-                time = time,
-                badge = badge,
-                coins = coins,
-                coinMark = coinMark
-            };
-        }
-
-        Text AddRecordRow(RectTransform parent, string name, string caption, float top, Color valueColor, bool showCoinMark)
-        {
-            var row = parent.Find(name) as RectTransform;
-            if (row == null)
-            {
-                row = new GameObject(name, typeof(RectTransform)).GetComponent<RectTransform>();
-                row.SetParent(parent, false);
-            }
-            Place(row, 36f, top, 384f, 24f);
-
-            float labelLeft = showCoinMark ? 24f : 0f;
-            if (showCoinMark)
-            {
-                var coinMark = FestivalUi.Mark(row, "CoinMark", FestivalMark.Shape.Coin, FestivalUi.Gold);
-                Place(coinMark.rectTransform, 0f, 4f, 16f, 16f);
-            }
-
-            AddLabel(row, "Label", caption, 13, FestivalUi.MutedIvory, labelLeft, 0f, 210f - labelLeft, 24f);
-            Text value = AddLabel(row, "Value", "—", 20, valueColor, 224f, 0f, 160f, 24f, festivalDisplayFont);
-            value.alignment = TextAnchor.MiddleRight;
-            return value;
-        }
-
-        internal void UpdateMainMenuRecords(CompetitiveProgressSnapshot snapshot)
-        {
-            if ((!_menuRecordValues.IsReady || !HasRecentRunSlots(_menuRecentRows)) && mainMenuPanelRoot != null)
-            {
-                BuildMainMenuRecordsPlaque((RectTransform)mainMenuPanelRoot.transform);
-            }
-            ApplyRecordsToTexts(_menuRecordValues, snapshot);
-            ApplyRecentRuns(_menuRecentRows, _menuRecentEmptyText, snapshot, includeCoinsWord: false, highlightLatest: false);
+            if (!IsPersonalRecordsVisible) return;
+            ApplyRecordsToTexts(_personalRecordValues, snapshot);
+            ApplyRecentRuns(_personalRecentCards, _personalRecentEmptyText, snapshot,
+                includeCoinsWord: true, highlightLatest: false);
         }
 
         static void ApplyMainMenuTitleDesign(RectTransform content)
@@ -301,7 +232,7 @@ namespace OmTouk.Gameplay
             var center = new Vector2(.5f, .5f);
             SetFrame(content, center, center, Vector2.zero, new Vector2(1280f, 860f));
             HideLegacyBacking(content);
-            Backdrop(finishPanelRoot, .89f, FestivalMark.Shape.FadeLeft, .25f, .70f);
+            StyleResultsBackdrop(finishPanelRoot);
             FestivalUi.AddReveal(content.gameObject);
 
             var weave = FestivalUi.Mark(content, "Woven trim", FestivalMark.Shape.Weave, FestivalUi.Gold);
@@ -345,15 +276,88 @@ namespace OmTouk.Gameplay
 
         void BuildFinishCareerStrip(RectTransform content)
         {
-            if (content == null) return;
+            (_finishRecordValues, _finishRecentCards, _finishRecentEmptyText) =
+                BuildCareerRecords(content, 654f, "Future runs will appear here");
+        }
 
+        void ApplyPracticeFinishVisibility(bool isPractice)
+        {
+            if (finishCardRect == null) return;
+            RectTransform content = finishCardRect;
+
+            string[] competitiveOnlyNames =
+            {
+                "Placement label",
+                "Final placement",
+                "CompletionTimeCard",
+                "FinishRecordText",
+                "RaceResults",
+                "CareerRecordsRule",
+                "CareerRecordsStrip",
+                "RecentRunsRule",
+                "RecentRunsHeading",
+                "RecentRunsEmpty",
+                "RecentRunCard1",
+                "RecentRunCard2",
+                "RecentRunCard3"
+            };
+
+            for (int i = 0; i < competitiveOnlyNames.Length; i++)
+            {
+                Transform child = content.Find(competitiveOnlyNames[i]);
+                if (child != null)
+                {
+                    child.gameObject.SetActive(!isPractice);
+                }
+            }
+
+            if (finishCoinsText != null) finishCoinsText.gameObject.SetActive(!isPractice && coinManager != null);
+            if (_finishCoinMark != null) _finishCoinMark.gameObject.SetActive(!isPractice && coinManager != null);
+
+            Transform msgTransform = content.Find("PracticeCompleteMessage");
+            Text message = msgTransform != null ? msgTransform.GetComponent<Text>() : null;
+            if (isPractice && message == null)
+            {
+                message = AddLabel(content, "PracticeCompleteMessage",
+                    "You completed all 5 tutorial steps!\nPractice never affects your official race records.",
+                    30, FestivalUi.Ivory, 0f, 220f, 1280f, 160f, festivalDisplayFont);
+                message.alignment = TextAnchor.MiddleCenter;
+                message.lineSpacing = 1.35f;
+            }
+            if (message != null)
+            {
+                message.gameObject.SetActive(isPractice);
+                if (isPractice)
+                {
+                    Place(message.rectTransform, 0f, 220f, 1280f, 160f);
+                }
+            }
+
+            if (isPractice)
+            {
+                float pairWidth = FestivalUi.CarvedButtonSize.x * 2f + 24f;
+                float startLeft = (content.rect.width - pairWidth) * 0.5f;
+                PlaceCarvedButton(restartButton, startLeft, 440f);
+                PlaceCarvedButton(finishMainMenuButton, startLeft + FestivalUi.CarvedButtonSize.x + 24f, 440f);
+            }
+            else
+            {
+                float rightButtonLeft = content.rect.width - FestivalUi.CarvedButtonSize.x;
+                PlaceCarvedButton(restartButton, rightButtonLeft - FestivalUi.CarvedButtonSize.x - 20f, 563f);
+                PlaceCarvedButton(finishMainMenuButton, rightButtonLeft, 563f);
+            }
+        }
+
+        (PersonalRecordTexts values, RecentRunTexts[] runs, Text empty) BuildCareerRecords(
+            RectTransform content, float top, string emptyMessage)
+        {
             var rule = content.Find("CareerRecordsRule") as RectTransform;
             if (rule == null)
             {
                 rule = CreateSolidBox("CareerRecordsRule", content, FestivalUi.GoldEdge,
                     Vector2.up, Vector2.up, Vector2.up, Vector2.zero, Vector2.zero);
             }
-            Place(rule, 0f, 654f, 1280f, 1f);
+            Place(rule, 0f, top, 1280f, 1f);
 
             var strip = content.Find("CareerRecordsStrip") as RectTransform;
             if (strip == null)
@@ -361,7 +365,7 @@ namespace OmTouk.Gameplay
                 strip = new GameObject("CareerRecordsStrip", typeof(RectTransform)).GetComponent<RectTransform>();
                 strip.SetParent(content, false);
             }
-            Place(strip, 0f, 666f, 1280f, 66f);
+            Place(strip, 0f, top + 12f, 1280f, 66f);
 
             var best = AddCareerColumn(strip, "BestTimeCol", "BEST TIME", 0f, 240f, FestivalUi.Gold, false);
             var last = AddCareerColumn(strip, "LastTimeCol", "LAST TIME", 260f, 240f, FestivalUi.Ivory, false);
@@ -369,7 +373,7 @@ namespace OmTouk.Gameplay
             var races = AddCareerColumn(strip, "RacesCol", "RACES COMPLETED", 780f, 240f, FestivalUi.Ivory, false);
             var coins = AddCareerColumn(strip, "TotalCoinsCol", "TOTAL COINS", 1040f, 240f, FestivalUi.Gold, true);
 
-            _finishRecordValues = new PersonalRecordTexts
+            var values = new PersonalRecordTexts
             {
                 bestTime = best,
                 lastTime = last,
@@ -384,20 +388,21 @@ namespace OmTouk.Gameplay
                 runsRule = CreateSolidBox("RecentRunsRule", content, FestivalUi.GoldEdge,
                     Vector2.up, Vector2.up, Vector2.up, Vector2.zero, Vector2.zero);
             }
-            Place(runsRule, 0f, 742f, 1280f, 1f);
+            Place(runsRule, 0f, top + 88f, 1280f, 1f);
 
-            AddLabel(content, "RecentRunsHeading", "RECENT RUNS", 13, FestivalUi.Gold, 0f, 751f, 360f, 22f);
-            _finishRecentEmptyText = AddLabel(content, "RecentRunsEmpty", "Future runs will appear here", 14,
-                FestivalUi.MutedIvory, 0f, 782f, 640f, 28f);
+            AddLabel(content, "RecentRunsHeading", "RECENT RUNS", 13, FestivalUi.Gold, 0f, top + 97f, 360f, 22f);
+            var empty = AddLabel(content, "RecentRunsEmpty", emptyMessage, 14,
+                FestivalUi.MutedIvory, 0f, top + 128f, 640f, 28f);
 
-            _finishRecentCards = new RecentRunTexts[VisibleRecentRunCount];
+            var runs = new RecentRunTexts[VisibleRecentRunCount];
             for (int i = 0; i < VisibleRecentRunCount; i++)
             {
-                _finishRecentCards[i] = BuildFinishRecentRunCard(content, $"RecentRunCard{i + 1}", i * 434f, 779f, 412f, 72f);
+                runs[i] = BuildRecentRunCard(content, $"RecentRunCard{i + 1}", i * 434f, top + 125f, 412f, 72f);
             }
+            return (values, runs, empty);
         }
 
-        RecentRunTexts BuildFinishRecentRunCard(RectTransform parent, string name, float left, float top, float width, float height)
+        RecentRunTexts BuildRecentRunCard(RectTransform parent, string name, float left, float top, float width, float height)
         {
             var card = parent.Find(name) as RectTransform;
             if (card == null)
@@ -607,6 +612,9 @@ namespace OmTouk.Gameplay
                 FestivalUi.StyleLabel(row.time, 22, FestivalUi.Ivory, FontStyle.Bold, festivalDisplayFont);
             }
         }
+
+        static void StyleResultsBackdrop(GameObject overlay) =>
+            Backdrop(overlay, .89f, FestivalMark.Shape.FadeLeft, .25f, .70f);
 
         static void Backdrop(GameObject overlay, float opacity, FestivalMark.Shape shape, float strength, float width)
         {
