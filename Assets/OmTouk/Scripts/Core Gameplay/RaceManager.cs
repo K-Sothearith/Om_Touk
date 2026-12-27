@@ -890,7 +890,6 @@ namespace OmTouk.Gameplay
             raceUi.UpdateTimerDisplay(CurrentState, CurrentState == RaceState.Finished ? CompletionTime : ElapsedTime, BestTime);
             raceUi.UpdateProgressDisplay(RaceProgress, DistanceCoveredMeters, _courseDistanceMeters);
             raceUi.UpdateStandingsDisplay(CurrentState, GetStandings(), _courseDistanceMeters);
-            raceUi.UpdateInputHints(CurrentState);
             if (CurrentState == RaceState.PreRace)
             {
                 raceUi.UpdateMainMenuRecords(SavedProgress);

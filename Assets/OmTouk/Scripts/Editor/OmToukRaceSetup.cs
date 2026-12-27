@@ -289,7 +289,6 @@ namespace OmTouk.GameplayEditor
             raceUi.pauseRestartButton = null;
             raceUi.pausePracticeButton = null;
             raceUi.pauseMainMenuButton = null;
-            raceUi.inputHintsRow = null;
             raceUi.BuildUiIfNeeded();
 
             BindButton(raceUi.PlayButton, raceUi.OnPlayButtonClicked);
@@ -310,7 +309,6 @@ namespace OmTouk.GameplayEditor
 
             raceUi.UpdateCountdownDisplay(RaceState.PreRace, 0, false);
             raceUi.UpdateTimerDisplay(RaceState.PreRace, 0f, 0f);
-            raceUi.UpdateInputHints(RaceState.PreRace);
             raceUi.UpdateBoatTelemetry();
             CoinManager coinManager = Object.FindFirstObjectByType<CoinManager>();
             if (coinManager != null)

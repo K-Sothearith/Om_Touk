@@ -59,10 +59,6 @@ namespace OmTouk.Gameplay
         public RectTransform coinIconRect;
         public Text coinCountText;
 
-        [Header("Bottom Input Hints")]
-        public GameObject inputHintsRoot;
-        public Transform inputHintsRow;
-
         [Header("Main Menu Elements")]
         public GameObject mainMenuPanelRoot;
         public RectTransform mainMenuCardRect;
@@ -115,7 +111,6 @@ namespace OmTouk.Gameplay
         DepthOfField _menuBlurDof;
 
         int _lastAnimatedStep = -99;
-        RaceState _lastHintState = (RaceState)(-1);
         float _popTimer;
         float _coinPopTimer;
         int _lastCoinCount = -1;
@@ -123,7 +118,6 @@ namespace OmTouk.Gameplay
         PaddleGrade _recentGrade = PaddleGrade.None;
         int _recentCombo;
         bool _isBuildingUi;
-        string _activeHintSummary = string.Empty;
         readonly List<Button> _managedButtons = new List<Button>(12);
 
         public string CountdownDisplayText => countdownNumberText != null ? countdownNumberText.text : string.Empty;
@@ -140,7 +134,6 @@ namespace OmTouk.Gameplay
         public string FinishRecordsSummaryText => FormatRecordsSummary(_finishRecordValues);
         public string MainMenuRecentRunsSummaryText => FormatRecentRunsSummary(_menuRecentRows);
         public string FinishRecentRunsSummaryText => FormatRecentRunsSummary(_finishRecentCards);
-        public string ActiveInputHintsText => _activeHintSummary;
         public bool IsMainMenuVisible => mainMenuPanelRoot != null && mainMenuPanelRoot.activeSelf;
         public bool IsCountdownVisible => countdownRoot != null && countdownRoot.activeSelf;
         public bool IsPausePanelVisible => pausePanelRoot != null && pausePanelRoot.activeSelf;
@@ -230,8 +223,6 @@ namespace OmTouk.Gameplay
             }
 
             UpdatePracticeGuide();
-            if (raceManager != null && inputHintsRoot != null && inputHintsRoot.activeInHierarchy)
-                UpdateInputDisplay(raceManager.CurrentState);
             if (recoveryNotice != null && recoveryNotice.activeSelf && Time.unscaledTime >= _recoveryUntil)
                 HideRecoveryNotification();
         }
@@ -370,12 +361,6 @@ namespace OmTouk.Gameplay
 
         static string FormatPlacement(int place) => CompetitiveProgressSnapshot.FormatOrdinal(place);
 
-        public void UpdateInputHints(RaceState state)
-        {
-            if (inputHintsRow == null) BuildUiIfNeeded();
-            ApplyInputHints(state);
-        }
-
         public void SetGameplayHudVisible(bool visible)
         {
             BuildUiIfNeeded();
@@ -395,11 +380,6 @@ namespace OmTouk.Gameplay
                 countdownRoot.SetActive(false);
             }
             if (!visible && practiceGuideRoot != null) practiceGuideRoot.SetActive(false);
-
-            if (inputHintsRoot != null)
-            {
-                inputHintsRoot.SetActive(visible && !IsFinishPanelVisible);
-            }
         }
 
         public void HideAllOverlays()
@@ -584,7 +564,6 @@ namespace OmTouk.Gameplay
         {
             if (finishPanelRoot != null) finishPanelRoot.SetActive(false);
             SetMenuGlassBlurActive(IsMainMenuVisible || IsPausePanelVisible);
-            if (inputHintsRoot != null && !IsMainMenuVisible) inputHintsRoot.SetActive(true);
         }
 
         public void OnPlayButtonClicked()
