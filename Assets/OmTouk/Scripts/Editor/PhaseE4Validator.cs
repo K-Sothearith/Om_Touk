@@ -586,6 +586,8 @@ namespace OmTouk.GameplayEditor
                 bankWaterlineOk,
                 $"pos={boat.transform.position}, speed={boat.ForwardSpeed:F2} m/s");
 
+            yield return CheckStuckRecovery(boat, rm);
+
             // Restart the active attempt from the pause menu.
             rm.PauseRace();
             ui.pauseRestartButton.onClick.Invoke();
@@ -631,6 +633,46 @@ namespace OmTouk.GameplayEditor
                 _runtimeErrors.Count == 0 ? "0 errors" : string.Join(" | ", _runtimeErrors));
 
             Finish();
+        }
+
+        IEnumerator CheckStuckRecovery(Player_controller boat, RaceManager manager)
+        {
+            Rigidbody body = boat.Body;
+            var originalConstraints = body.constraints;
+            var racer = manager.Racers.First(entry => entry.Boat == boat);
+            int checkpoint = racer.LastCheckpointIndex;
+            float previousElapsed = manager.ElapsedTime;
+            bool recovered = false;
+            void OnRecovered(RacerProgress entry)
+            {
+                if (entry.Boat == boat) recovered = true;
+            }
+
+            manager.OnRacerRecovered += OnRecovered;
+            body.linearVelocity = Vector3.zero;
+            body.constraints = originalConstraints | RigidbodyConstraints.FreezePositionX |
+                RigidbodyConstraints.FreezePositionZ;
+            try
+            {
+                float remaining = 9f;
+                while (!recovered && remaining > 0f)
+                {
+                    QueuePadInput(0.5f, false);
+                    yield return new WaitForFixedUpdate();
+                    remaining -= Time.fixedDeltaTime;
+                }
+            }
+            finally
+            {
+                body.constraints = originalConstraints;
+                manager.OnRacerRecovered -= OnRecovered;
+                QueuePadInput(0f, false);
+            }
+
+            Check("Stuck-boat recovery preserves the timer and checkpoint",
+                recovered && manager.ElapsedTime > previousElapsed && racer.LastCheckpointIndex == checkpoint &&
+                manager.CurrentState == RaceState.Racing && Mathf.Abs(body.position.y) < 0.05f,
+                $"recovered={recovered}, checkpoint={racer.LastCheckpointIndex}, time={manager.ElapsedTime:F2}s");
         }
 
         IEnumerator CheckObstacle(Player_controller boat, RaceManager raceManager, SplineContainer container,
