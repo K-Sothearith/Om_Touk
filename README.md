@@ -64,9 +64,13 @@ After the **3-2-1-GO!** countdown and a **2-second** straight auto-cruise, the t
 
 Package versions are recorded in `Packages/manifest.json` and `Packages/packages-lock.json`.
 
+## Gameplay video
+
+**[Om Touk Walkthrough](https://youtu.be/SESn1CiXBAQ)**
+
 ## GitHub Repository
 
-**[Go to GitHub Repository](https://github.com/K-Sothearith/Om_Touk)**
+**[Om Touk Repository](https://github.com/K-Sothearith/Om_Touk)**
 
 ## Setup and play in Unity
 
@@ -90,22 +94,18 @@ Open the existing scenes directly; scene-generation tools are not required to pl
 
 ## Playable build — macOS
 
-1. Download and extract the latest macOS build archive from **[GitHub Releases](https://github.com/K-Sothearith/Om_Touk/releases)**.
+1. Download and extract the latest macOS build archive from **[GitHub Releases](https://github.com/K-Sothearith/Om_Touk/releases/tag/v1.0.0)**.
 2. Open **`Om Touk.app`** on macOS.
 3. Choose **Play**, **Personal Records**, or **Practice** using a keyboard or gamepad.
 
 ## Playable build — Windows 64-bit
 
-1. Download the latest Windows build archive from **[GitHub Releases](https://github.com/K-Sothearith/Om_Touk/releases)**.
+1. Download the latest Windows build archive from **[GitHub Releases](https://github.com/K-Sothearith/Om_Touk/releases/tag/v1.0.0)**.
 2. Use **Extract All** to extract the complete archive.
 3. Open **`Om Touk.exe`** inside the extracted folder.
 4. Keep the executable, data directory, and all accompanying DLLs together in the same folder.
 
 Build files are ignored by Git and distributed separately through **[GitHub Releases](https://github.com/K-Sothearith/Om_Touk/releases)**.
-
-## Gameplay video
-
-**
 
 ## Team members and contributions
 
