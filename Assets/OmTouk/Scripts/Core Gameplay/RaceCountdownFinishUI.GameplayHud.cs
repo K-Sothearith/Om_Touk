@@ -288,9 +288,9 @@ namespace OmTouk.Gameplay
         {
             var anchor = new Vector2(.5f, 0f);
             var boat = HudPanel("Paddle Rhythm", parent, anchor, anchor, new Vector2(0f, 27f),
-                new Vector2(620f, 116f), Color.white, FestivalMark.Shape.DragonRhythm);
+                new Vector2(620f, 138f), Color.white, FestivalMark.Shape.DragonRhythm);
             telemetryPanelRoot = boat.gameObject;
-            var box = HudRect("Rhythm instruments", boat, 58f, 16f, 512f, 90f);
+            var box = HudRect("Rhythm instruments", boat, 58f, 16f, 512f, 110f);
             HudLabel("RhythmTitle", box, "PADDLE RHYTHM", 15, HudGold, 17f, 6f, 212f, 23f);
             rhythmFeedbackText = HudLabel("RhythmFeedback", box, "WAIT FOR GO", 17, HudMuted, 267f, 4f, 220f, 27f, TextAnchor.MiddleRight);
             var track = HudBlock("Timing Track", box, HudTrack, Vector2.up, Vector2.up, new Vector2(24f, -38f), new Vector2(464f, 17f));

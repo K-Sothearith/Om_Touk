@@ -100,7 +100,7 @@ public static class OmToukReleaseProbe
 
         try
         {
-            string target = new[] { "MainMenu", "Racing", "PracticeTutorial", "MainMenu", "PracticeTutorial", "MainMenu" }[step];
+            string target = new[] { "MainMenu", "Racing", "PracticeTutorial", "MainMenu", "PracticeTutorial", "PracticeTutorial", "MainMenu" }[step];
             if (SceneManager.GetActiveScene().name != target) return;
             var manager = UnityEngine.Object.FindFirstObjectByType<RaceManager>();
             var ui = UnityEngine.Object.FindFirstObjectByType<RaceCountdownFinishUI>();
@@ -149,11 +149,12 @@ public static class OmToukReleaseProbe
                     manager.CompleteRace();
                     var after = manager.SavedProgress;
                     Require(manager.CurrentState == RaceState.Finished && ui.IsFinishPanelVisible &&
-                        ui.FinishBestTimeText == "NOT RECORDED" &&
+                        ui.FinishBestTimeText == "NOT RECORDED" && !ui.finishAttemptText.gameObject.activeSelf &&
                         before.RacesCompleted == 1 && after.RacesCompleted == before.RacesCompleted &&
                         after.TotalCoins == before.TotalCoins && after.BestTimeSeconds == before.BestTimeSeconds &&
                         after.RecentRuns.Count == before.RecentRuns.Count,
                         "Practice completion UI is shown and the isolated official record is unchanged");
+                    if (step == 4) break;
                     ui.RestartButton.onClick.Invoke();
                     Require(manager.IsPracticeMode && manager.CurrentState == RaceState.Countdown &&
                         manager.GetStandings().Count == 1 && manager.ElapsedTime == 0f,
@@ -167,15 +168,22 @@ public static class OmToukReleaseProbe
                     ui.PracticeButton.onClick.Invoke();
                     break;
                 case 5:
+                    Require(manager.CurrentState == RaceState.Finished, "Practice results remain open before submit");
+                    var events = EventSystem.current;
+                    events.SetSelectedGameObject(ui.FinishMainMenuButton.gameObject);
+                    ExecuteEvents.Execute(events.currentSelectedGameObject, new BaseEventData(events),
+                        ExecuteEvents.submitHandler);
+                    break;
+                case 6:
                     Require(ui.IsMainMenuVisible && Time.timeScale == 1f && !AudioListener.pause,
-                        "Menu ready after repeated practice transition");
+                        "Submit activates the selected Main Menu button on practice results");
                     Require(errors == 0, "No Unity runtime errors");
                     Finish(null);
                     return;
             }
 
             step++;
-            next = EditorApplication.timeSinceStartup + 0.3;
+            next = EditorApplication.timeSinceStartup + (step == 5 ? 0.7 : 0.3);
         }
         catch (Exception e)
         {
@@ -198,6 +206,8 @@ public static class OmToukReleaseProbe
         EditorApplication.update -= Tick;
         SessionState.SetBool(Running, false);
         if (failure != null) Debug.LogException(failure);
-        EditorApplication.Exit(failure == null ? 0 : 1);
+        int exitCode = failure == null ? 0 : 1;
+        EditorApplication.ExitPlaymode();
+        EditorApplication.delayCall += () => EditorApplication.Exit(exitCode);
     }
 }

@@ -151,6 +151,16 @@ namespace OmTouk.Gameplay
         public Button PauseMainMenuButton => pauseMainMenuButton;
         public Button FinishMainMenuButton => finishMainMenuButton;
 
+        internal bool HasFinishButtonSelection
+        {
+            get
+            {
+                GameObject selected = EventSystem.current?.currentSelectedGameObject;
+                return IsFinishPanelVisible && selected != null
+                    && (selected == restartButton?.gameObject || selected == finishMainMenuButton?.gameObject);
+            }
+        }
+
         void Awake()
         {
             if (raceManager == null) raceManager = FindFirstObjectByType<RaceManager>();
@@ -487,7 +497,10 @@ namespace OmTouk.Gameplay
             finishTimeLabelText.text = isPractice ? "PRACTICE TIME" : "COMPLETION TIME";
             finishTimeValueText.text = actualText;
             finishBestValueText.text = isPractice ? "NOT RECORDED" : bestText;
-            finishAttemptText.text = isPractice ? "NOT RECORDED" : "#" + Mathf.Max(1, attemptNumber);
+            finishAttemptText.gameObject.SetActive(!isPractice);
+            if (!isPractice) finishAttemptText.text = "#" + Mathf.Max(1, attemptNumber);
+            Transform attemptLabel = finishAttemptText.transform.parent.Find("AttemptLabel");
+            if (attemptLabel != null) attemptLabel.gameObject.SetActive(!isPractice);
             Text bestLabel = finishBestValueText.transform.parent.Find("BestLabel")?.GetComponent<Text>();
             if (bestLabel != null) bestLabel.text = isPractice ? "RACE RECORD" : "BEST:";
             restartButtonText.text = isPractice ? "Restart Practice" : "Restart Race";

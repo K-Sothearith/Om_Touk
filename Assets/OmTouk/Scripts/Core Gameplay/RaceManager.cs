@@ -875,7 +875,7 @@ namespace OmTouk.Gameplay
                 Gamepad pad = Gamepad.current;
                 bool padPressed = pad != null && pad.buttonSouth.wasPressedThisFrame;
 
-                if (enterPressed || padPressed)
+                if ((enterPressed || padPressed) && (raceUi == null || !raceUi.HasFinishButtonSelection))
                 {
                     RestartRace();
                 }
