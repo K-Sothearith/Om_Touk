@@ -46,6 +46,8 @@ namespace OmTouk.Gameplay
         static readonly float[] RecoverySetbacks = { 12f, 22f, 34f, 46f };
         static readonly float[] RecoveryLaneOffsets = { 0f, -5f, 5f, -10f, 10f, -15f, 15f };
 
+        static readonly Comparison<RacerProgress> StandingsOrder = CompareStandings;
+
         readonly List<RacerProgress> _racers = new List<RacerProgress>(4);
         readonly List<RacerProgress> _standings = new List<RacerProgress>(4);
         readonly float[] _checkpointStations = new float[CheckpointCount];
@@ -64,7 +66,7 @@ namespace OmTouk.Gameplay
         {
             _standings.Clear();
             _standings.AddRange(_racers);
-            _standings.Sort(CompareStandings);
+            _standings.Sort(StandingsOrder);
             return _standings;
         }
 

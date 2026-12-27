@@ -446,15 +446,34 @@ namespace OmTouk.Gameplay
             OnRaceReset?.Invoke();
         }
 
-        // Turns raw seconds into a clean "MM:SS.ff" clock string (example: 00:12.35) for the HUD and Finish Panel.
-        public static string FormatRaceTime(float seconds)
+        public static string FormatRaceTime(float seconds) =>
+            FormatRaceHundredths(RaceTimeHundredths(seconds));
+
+        internal static int RaceTimeHundredths(float seconds) =>
+            Mathf.FloorToInt(Mathf.Max(0f, seconds) * 100f + 0.0001f);
+
+        internal static string FormatRaceHundredths(int totalHundredths)
         {
-            float safe = Mathf.Max(0f, seconds);
-            int totalHundredths = Mathf.FloorToInt(safe * 100f + 0.0001f);
             int minutes = totalHundredths / 6000;
-            int secs = (totalHundredths / 100) % 60;
+            int seconds = (totalHundredths / 100) % 60;
             int hundredths = totalHundredths % 100;
-            return $"{minutes:00}:{secs:00}.{hundredths:00}";
+            if (totalHundredths < 0 || minutes >= 100)
+                return $"{minutes:00}:{seconds:00}.{hundredths:00}";
+
+            return string.Create(8, (minutes, seconds, hundredths), static (display, time) =>
+            {
+                WriteTwoDigits(display, 0, time.minutes);
+                display[2] = ':';
+                WriteTwoDigits(display, 3, time.seconds);
+                display[5] = '.';
+                WriteTwoDigits(display, 6, time.hundredths);
+            });
+        }
+
+        static void WriteTwoDigits(Span<char> display, int offset, int number)
+        {
+            display[offset] = (char)('0' + number / 10);
+            display[offset + 1] = (char)('0' + number % 10);
         }
 
         public void CacheCourseSplineMetrics()

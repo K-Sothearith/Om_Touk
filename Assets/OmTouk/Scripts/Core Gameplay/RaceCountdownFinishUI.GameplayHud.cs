@@ -49,6 +49,7 @@ namespace OmTouk.Gameplay
         int _shownPlayerPlace = -1;
         int _shownCoursePercent = -1, _shownCourseMeters = -1, _shownCourseLength = -1;
         float _shownBestTime = -1f;
+        int _shownClockHundredths = int.MinValue;
         int _shownSpeed = -1, _shownMaxSpeed = -1;
         PaddleGrade _shownGrade = (PaddleGrade)(-1);
         int _shownCombo = -1;
@@ -57,7 +58,6 @@ namespace OmTouk.Gameplay
         Player_controller _zonesBoat;
 
         public bool HasGameplayHud => gameplayHudRoot != null && speedPanelRoot != null &&
-            gameplayHudRoot.transform.Find("Input Indicators") == null &&
             standingCells != null && standingCells.Length == 4
             && boostFillImage != null && boostValueText != null && practiceGuideRoot != null && practiceGuideText != null;
 
@@ -241,6 +241,7 @@ namespace OmTouk.Gameplay
                 new Vector2(454f, 135f), Color.white, FestivalMark.Shape.TimerScroll);
             timerPanelRoot = box.gameObject;
             timerTitleText = HudLabel("State", box, "RACE TIME", 15, HudGold, 33f, 19f, 374f, 21f);
+            _shownClockHundredths = int.MinValue;
             timerClockText = HudDisplay(HudLabel("Clock", box, "00:00.00", 53, HudText, 30f, 35f, 268f, 55f));
             timerBestText = HudLabel("BestTime", box, "BEST  --:--.--", 14, HudMuted, 280f, 48f, 125f, 31f, TextAnchor.MiddleRight);
             var progress = HudRect("Authorized Progress", box, 33f, 87f, 372f, 33f);

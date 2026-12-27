@@ -284,7 +284,12 @@ namespace OmTouk.Gameplay
 
             if (timerClockText != null)
             {
-                timerClockText.text = RaceManager.FormatRaceTime(seconds);
+                int hundredths = RaceManager.RaceTimeHundredths(seconds);
+                if (_shownClockHundredths != hundredths)
+                {
+                    _shownClockHundredths = hundredths;
+                    timerClockText.text = RaceManager.FormatRaceHundredths(hundredths);
+                }
                 timerClockText.color = state == RaceState.Finished ? HudMint : HudText;
             }
 
@@ -653,7 +658,9 @@ namespace OmTouk.Gameplay
                     bool themedHud = timerPanelRoot != null &&
                         timerPanelRoot.transform.Find("Surface silhouette")?.GetComponent<FestivalMark>()?.Design
                         == FestivalMark.Shape.TimerScroll;
-                    if (!HasGameplayHud || !themedHud) RebuildGameplayHud();
+                    bool hasRetiredInputHud = gameplayHudRoot != null &&
+                        gameplayHudRoot.transform.Find("Input Indicators") != null;
+                    if (!HasGameplayHud || !themedHud || hasRetiredInputHud) RebuildGameplayHud();
                     ApplyFestivalTheme(GetComponentInChildren<Canvas>(true));
                 }
                 else if (!HasGameplayHud)
