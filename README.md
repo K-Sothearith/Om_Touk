@@ -94,13 +94,13 @@ Open the existing scenes directly; scene-generation tools are not required to pl
 
 ## Playable build — macOS
 
-1. Download and extract the latest macOS build archive from **[GitHub Releases](https://github.com/K-Sothearith/Om_Touk/releases/tag/v1.0.0)**.
+1. Download and extract the latest macOS build archive from **[GitHub Releases](https://github.com/K-Sothearith/Om_Touk/releases/latest)**.
 2. Open **`Om Touk.app`** on macOS.
 3. Choose **Play**, **Personal Records**, or **Practice** using a keyboard or gamepad.
 
 ## Playable build — Windows 64-bit
 
-1. Download the latest Windows build archive from **[GitHub Releases](https://github.com/K-Sothearith/Om_Touk/releases/tag/v1.0.0)**.
+1. Download the latest Windows build archive from **[GitHub Releases](https://github.com/K-Sothearith/Om_Touk/releases/latest)**.
 2. Use **Extract All** to extract the complete archive.
 3. Open **`Om Touk.exe`** inside the extracted folder.
 4. Keep the executable, data directory, and all accompanying DLLs together in the same folder.
