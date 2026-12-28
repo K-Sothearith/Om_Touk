@@ -30,7 +30,7 @@ Cross the festival finish line ahead of three rival AI boats in the shortest pos
 
 ### Interactive practice tutorial (`PracticeTutorial.unity`)
 
-After the **3-2-1-GO!** countdown and a **2-second** straight auto-cruise, the tutorial guides you through five sequential steps (the first three pause gameplay with a darkened backdrop until the requested key is pressed):
+After the **3-2-1-GO!** countdown and a **2-second** straight auto-cruise, the tutorial guides you through five steps. Steps 1–3 pause for the displayed keyboard or gamepad input. The boat demonstrates each action and automatically steers back toward the river center. Free steering and paddling start at step 4.
 
 | Step | Title | Instruction | Goal |
 |---|---|---|---|

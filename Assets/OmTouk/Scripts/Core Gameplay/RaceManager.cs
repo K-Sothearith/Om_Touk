@@ -896,7 +896,8 @@ namespace OmTouk.Gameplay
 
         void CheckRestartKeys()
         {
-            if (CurrentState == RaceState.PreRace) return;
+            if (CurrentState == RaceState.PreRace ||
+                (CurrentState == RaceState.Racing && _practiceTutorial?.IsGuidingDrive == true)) return;
 
             Keyboard kb = Keyboard.current;
             if (kb != null && kb.rKey.wasPressedThisFrame)

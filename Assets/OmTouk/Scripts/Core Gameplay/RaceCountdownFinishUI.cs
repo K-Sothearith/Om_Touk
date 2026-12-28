@@ -548,8 +548,8 @@ namespace OmTouk.Gameplay
             if (bestLabel != null) bestLabel.text = isPractice ? "RACE RECORD" : "BEST:";
             restartButtonText.text = isPractice ? "Restart Practice" : "Restart Race";
             UpdateFinishResults(raceManager?.GetStandings());
-            UpdateFinishRecords(GetCurrentSavedProgress());
             ApplyPracticeFinishVisibility(isPractice);
+            if (!isPractice) UpdateFinishRecords(GetCurrentSavedProgress());
 
             if (finishRecordText != null)
             {

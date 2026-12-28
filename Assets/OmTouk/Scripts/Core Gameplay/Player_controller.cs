@@ -107,9 +107,8 @@ namespace OmTouk.Gameplay
         float _activeWaterlineY;
 
         bool _paddlePressedQueued;
-        bool _autoCruiseOnly;
-        float _injectedSteer;
-        float _injectedSteerTimer;
+        bool _tutorialOwnsDrive;
+        float _tutorialCruiseScale = 1f;
         float _beatElapsed;
         int _beatIndex;
         int _lastScoredBeatIndex = -1;
@@ -194,6 +193,7 @@ namespace OmTouk.Gameplay
 
         void OnDisable()
         {
+            _tutorialOwnsDrive = false;
             ResetRuntimeInputs();
         }
 
@@ -205,6 +205,8 @@ namespace OmTouk.Gameplay
             {
                 OnPausePressed?.Invoke();
             }
+
+            if (_tutorialOwnsDrive) return;
 
             if (allowResetHotkey && controlEnabled && WasResetTriggeredThisFrame())
             {
@@ -222,15 +224,6 @@ namespace OmTouk.Gameplay
             if (_lastGradeDisplayTimer > 0f)
             {
                 _lastGradeDisplayTimer = Mathf.Max(0f, _lastGradeDisplayTimer - dt);
-            }
-
-            if (_injectedSteerTimer > 0f)
-            {
-                _injectedSteerTimer = Mathf.Max(0f, _injectedSteerTimer - dt);
-                if (_injectedSteerTimer <= 0f)
-                {
-                    _injectedSteer = 0f;
-                }
             }
 
             if (_aiDriver != null)
@@ -326,33 +319,22 @@ namespace OmTouk.Gameplay
             }
         }
 
-        internal void SetAutoCruiseOnly(bool active)
+        internal void SetTutorialDriving(bool active, float cruiseScale = 1f)
         {
-            _autoCruiseOnly = active;
-            if (active)
-            {
-                SteerInput = 0f;
-                _smoothedSteer = 0f;
-                _paddlePressedQueued = false;
-                _injectedSteer = 0f;
-                _injectedSteerTimer = 0f;
-            }
+            _tutorialOwnsDrive = active;
+            _tutorialCruiseScale = cruiseScale;
+            SteerInput = 0f;
+            _paddlePressedQueued = false;
         }
 
-        internal void InjectTutorialSteer(float steer, float durationSeconds)
+        internal void SetTutorialSteer(float steer)
         {
-            _autoCruiseOnly = false;
-            _injectedSteer = Mathf.Clamp(steer, -1f, 1f);
-            _injectedSteerTimer = Mathf.Max(0.05f, durationSeconds);
-            SteerInput = _injectedSteer;
-            _lastDriveInputTime = Time.fixedTime;
+            SteerInput = Mathf.Clamp(steer, -1f, 1f);
         }
 
         internal void InjectTutorialPaddle()
         {
-            _autoCruiseOnly = false;
             _paddlePressedQueued = true;
-            _lastDriveInputTime = Time.fixedTime;
         }
 
         public void SetStartPose(Vector3 position, Quaternion rotation)
@@ -462,9 +444,6 @@ namespace OmTouk.Gameplay
             SteerInput = 0f;
             _smoothedSteer = 0f;
             _paddlePressedQueued = false;
-            _autoCruiseOnly = false;
-            _injectedSteer = 0f;
-            _injectedSteerTimer = 0f;
             ResetPaddlingCycle();
         }
 
@@ -553,7 +532,7 @@ namespace OmTouk.Gameplay
 
         void ReadPlayerInput()
         {
-            if (!controlEnabled || _autoCruiseOnly)
+            if (!controlEnabled)
             {
                 SteerInput = 0f;
                 _paddlePressedQueued = false;
@@ -561,9 +540,7 @@ namespace OmTouk.Gameplay
             }
 
             float rawSteer = Mathf.Clamp(ReadSteerValue(), -1f, 1f);
-            SteerInput = Mathf.Abs(rawSteer) > 0.01f
-                ? rawSteer
-                : (_injectedSteerTimer > 0f ? _injectedSteer : 0f);
+            SteerInput = Mathf.Abs(rawSteer) > 0.01f ? rawSteer : 0f;
 
             if (WasPaddleTriggeredThisFrame())
             {
@@ -681,7 +658,8 @@ namespace OmTouk.Gameplay
                 float totalBoostDecay = boostDecayRate + turnDrag;
                 _boostSpeed = Mathf.MoveTowards(_boostSpeed, 0f, totalBoostDecay * dt);
 
-                TargetSpeed = Mathf.Min(scaledMax, (baseCruiseSpeed + _boostSpeed) * speedScale);
+                float cruiseSpeed = _tutorialOwnsDrive ? baseCruiseSpeed * _tutorialCruiseScale : baseCruiseSpeed;
+                TargetSpeed = Mathf.Min(scaledMax, (cruiseSpeed + _boostSpeed) * speedScale);
             }
             else
             {
